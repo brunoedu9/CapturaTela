@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
@@ -36,131 +37,210 @@ namespace CapturaTela
 
 
         // =====================================================
-        // SELEÇÃO DE ÁREA
+        // FLUXO DE CAPTURA
         // =====================================================
+        //
+        // Todo pedido de captura (botões desta janela, atalho
+        // global, bandeja e "Novo print" do editor) passa por
+        // RequestCapture. Um único laço controla a sequência
+        // esconder -> capturar -> editor, e só no final decide
+        // se a janela principal volta a aparecer.
+        //
+        // Antes, cada caminho escondia/mostrava a janela por
+        // conta própria, e um pedido feito com o editor aberto
+        // fazia a janela principal reaparecer no meio da nova
+        // captura (e sair no print).
 
-        private async void SelectArea_Click(
+        public enum CaptureMode
+        {
+            Area,
+            FullScreen
+        }
+
+        private bool _captureRunning;
+
+        private CaptureMode? _pendingCapture;
+
+        private bool _editorOpen;
+
+
+        public void RequestCapture(
+            CaptureMode mode)
+        {
+            if (_captureRunning)
+            {
+                /*
+                 * Escondendo a janela ou selecionando a área:
+                 * ignora o pedido (a captura já está em curso).
+                 */
+                if (!_editorOpen)
+                    return;
+
+                /*
+                 * O editor está aberto: agenda a nova captura e
+                 * fecha o editor. Quando o ShowDialog do editor
+                 * retornar, o laço segue direto para a próxima
+                 * captura, sem mostrar a janela principal.
+                 */
+                _pendingCapture = mode;
+
+                CloseOpenEditors();
+
+                return;
+            }
+
+            _pendingCapture = mode;
+
+            _ = RunCaptureLoopAsync();
+        }
+
+
+        private void SelectArea_Click(
             object sender,
             RoutedEventArgs e)
         {
+            RequestCapture(CaptureMode.Area);
+        }
+
+
+        private void CaptureFullScreen_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            RequestCapture(CaptureMode.FullScreen);
+        }
+
+
+        private async Task RunCaptureLoopAsync()
+        {
+            _captureRunning = true;
+
+            // Estado da janela antes da primeira captura
+            bool wasVisible =
+                IsVisible;
+
+            WindowState previousState =
+                WindowState;
+
             try
             {
-                Hide();
+                while (_pendingCapture is CaptureMode mode)
+                {
+                    _pendingCapture = null;
+
+                    try
+                    {
+                        await CaptureOnceAsync(mode);
+                    }
+                    catch (Exception ex)
+                    {
+                        _pendingCapture = null;
+
+                        MessageBox.Show(
+                            "Não foi possível realizar a captura.\n\n" +
+                            ex.Message,
+                            "CapturaTela",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Error
+                        );
+                    }
+                }
+            }
+            finally
+            {
+                _captureRunning = false;
+
+                // Se estava escondida na bandeja, continua escondida
+                if (wasVisible)
+                {
+                    RestoreMainWindow(previousState);
+                }
+            }
+        }
 
 
-                await Task.Delay(250);
+        private async Task CaptureOnceAsync(
+            CaptureMode mode)
+        {
+            Hide();
 
+            // Dá tempo do Windows redesenhar sem esta janela
+            await Task.Delay(250);
 
-                BitmapSource desktop =
-                    CaptureVirtualScreen();
+            BitmapSource desktop =
+                CaptureVirtualScreen();
 
+            BitmapSource? image =
+                desktop;
 
+            if (mode == CaptureMode.Area)
+            {
                 CaptureOverlay overlay =
                     new CaptureOverlay(desktop);
-
 
                 bool? result =
                     overlay.ShowDialog();
 
-
-                if (
-                    result == true &&
-                    overlay.SelectedImage != null
-                )
-                {
-                    BitmapSource image =
-                        overlay.SelectedImage;
-
-
-                    // Copia automaticamente
-
-                    Clipboard.SetImage(image);
-
-
-                    // Abre editor
-
-                    OpenEditor(image);
-                }
-                else
-                {
-                    RestoreMainWindow();
-                }
+                image =
+                    result == true
+                        ? overlay.SelectedImage
+                        : null;
             }
-            catch (Exception ex)
-            {
-                RestoreMainWindow();
 
+            // Cancelado com Esc
+            if (image == null)
+                return;
 
-                MessageBox.Show(
-                    "Não foi possível realizar a captura.\n\n" +
-                    ex.Message,
-                    "CapturaTela",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error
-                );
-            }
-        }
+            TryCopyToClipboard(image);
 
+            EditorWindow editor =
+                new EditorWindow(image);
 
-        // =====================================================
-        // TELA INTEIRA
-        // =====================================================
+            _editorOpen = true;
 
-        private async void CaptureFullScreen_Click(
-            object sender,
-            RoutedEventArgs e)
-        {
             try
             {
-                Hide();
-
-
-                await Task.Delay(250);
-
-
-                BitmapSource image =
-                    CaptureVirtualScreen();
-
-
-                Clipboard.SetImage(image);
-
-
-                OpenEditor(image);
-            }
-            catch (Exception ex)
-            {
-                RestoreMainWindow();
-
-
-                MessageBox.Show(
-                    "Não foi possível realizar a captura.\n\n" +
-                    ex.Message,
-                    "CapturaTela",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error
-                );
-            }
-        }
-
-
-        // =====================================================
-        // ABRE EDITOR
-        // =====================================================
-
-        private void OpenEditor(
-            BitmapSource image)
-        {
-            try
-            {
-                EditorWindow editor =
-                    new EditorWindow(image);
-
-
                 editor.ShowDialog();
             }
             finally
             {
-                RestoreMainWindow();
+                _editorOpen = false;
+            }
+        }
+
+
+        // =====================================================
+        // AUXILIARES DO FLUXO
+        // =====================================================
+
+        private static void CloseOpenEditors()
+        {
+            foreach (
+                EditorWindow editor
+                in Application.Current.Windows
+                    .OfType<EditorWindow>()
+                    .ToList()
+            )
+            {
+                editor.Close();
+            }
+        }
+
+
+        private static void TryCopyToClipboard(
+            BitmapSource image)
+        {
+            /*
+             * A área de transferência pode estar ocupada por
+             * outro programa. Nesse caso a captura continua:
+             * o usuário ainda pode copiar pelo editor.
+             */
+            try
+            {
+                Clipboard.SetImage(image);
+            }
+            catch (ExternalException)
+            {
             }
         }
 
@@ -169,22 +249,28 @@ namespace CapturaTela
         // RESTAURA JANELA PRINCIPAL
         // =====================================================
 
-        private void RestoreMainWindow()
+        private void RestoreMainWindow(
+            WindowState previousState)
         {
             Show();
 
+            // Se estava minimizada, volta minimizada
+            if (previousState == WindowState.Minimized)
+            {
+                WindowState =
+                    WindowState.Minimized;
+
+                return;
+            }
 
             WindowState =
-                WindowState.Normal;
-
+                previousState;
 
             Activate();
-
 
             Topmost = true;
 
             Topmost = false;
-
 
             Focus();
         }

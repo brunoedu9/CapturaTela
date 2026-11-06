@@ -1,4 +1,5 @@
-﻿using Microsoft.Win32;
+﻿using CapturaTela.Services;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -6,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -25,8 +27,89 @@ namespace CapturaTela
             Ellipse,
             Arrow,
             Text,
-            Hide
+            Hide,
+            Mask,
+            Highlighter,
+            Step,
+            Crop
         }
+
+
+        // Marca os círculos numerados da ferramenta "Passos"
+        private const string StepElementTag =
+            "Step";
+
+
+        // =====================================================
+        // RECORTE
+        // =====================================================
+        //
+        // O recorte não altera a imagem nem as anotações: só
+        // define a parte visível (CropViewport) e a parte que
+        // vai para copiar/salvar/OCR. Todas as coordenadas
+        // continuam sendo as da captura original.
+
+        private Int32Rect _cropRect;
+
+        private EditorTool _toolBeforeCrop =
+            EditorTool.Pen;
+
+
+        // =====================================================
+        // ZOOM
+        // =====================================================
+
+        private static readonly double[] ZoomSteps =
+        {
+            0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 0.9,
+            1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0
+        };
+
+        private double _zoom = 1.0;
+
+
+        // =====================================================
+        // AVISO DISCRETO (TOAST)
+        // =====================================================
+
+        private readonly DispatcherTimer _toastTimer =
+            new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(2.2)
+            };
+
+
+        // Marca elementos que escondem informação (tarja e mosaico).
+        // Usado para que o OCR também respeite essas áreas.
+        private const string PrivacyElementTag =
+            "Privacy";
+
+        // =====================================================
+        // NÍVEIS DO MASCARAMENTO
+        // =====================================================
+        //
+        // O tamanho do bloco é: menor lado da área / Divisor,
+        // limitado entre MinBlock e MaxBlock (em pixels).
+        // "Máximo" usa um único bloco: a área inteira vira uma
+        // só cor (a média), sem nenhum detalhe.
+
+        private readonly record struct MaskLevel(
+            string Name,
+            int Divisor,
+            int MinBlock,
+            int MaxBlock,
+            bool SingleBlock = false);
+
+        private static readonly MaskLevel[] MaskLevels =
+        {
+            new MaskLevel("Leve", 5, 6, 16),
+            new MaskLevel("Médio", 3, 10, 32),
+            new MaskLevel("Forte", 2, 16, 48),
+            new MaskLevel("Máximo", 1, 1, int.MaxValue, SingleBlock: true)
+        };
+
+        // Começa em "Médio"
+        private int _maskLevelIndex = 1;
 
 
         // =====================================================
@@ -34,6 +117,39 @@ namespace CapturaTela
         // =====================================================
 
         private readonly BitmapSource _originalImage;
+
+
+        // =====================================================
+        // AMOSTRAGEM DE PIXEL / CONTA-GOTAS
+        // =====================================================
+
+        private BitmapSource _samplingImage = null!;
+
+        private byte[] _samplingPixels =
+            Array.Empty<byte>();
+
+        private int _samplingStride;
+
+        private WriteableBitmap _magnifierBitmap = null!;
+
+        private const int MagnifierPixelCount = 11;
+
+        private bool _isEyedropperActive;
+
+        private bool _isColorMatrixDragging;
+
+        private bool _isHueDragging;
+
+        private bool _updatingColorPicker;
+
+        private double _currentHue;
+
+        private double _currentSaturation = 1.0;
+
+        private double _currentValue = 1.0;
+
+        private readonly List<Color> _recentColors =
+            new List<Color>();
 
 
         // =====================================================
@@ -93,8 +209,18 @@ namespace CapturaTela
             InitializeComponent();
 
 
+            // Barra de título escura, na cor do cabeçalho (#15171C)
+            DarkTitleBar.Apply(
+                this,
+                Color.FromRgb(21, 23, 28)
+            );
+
+
             _originalImage =
                 image;
+
+
+            InitializeSamplingImage();
 
 
             CaptureImage.Source =
@@ -123,9 +249,64 @@ namespace CapturaTela
                 _originalImage.PixelHeight;
 
 
-            ImageInfoText.Text =
-                $"{_originalImage.PixelWidth} × " +
-                $"{_originalImage.PixelHeight} pixels";
+            EyedropperOverlay.Width =
+                _originalImage.PixelWidth;
+
+            EyedropperOverlay.Height =
+                _originalImage.PixelHeight;
+
+
+            // Começa sem recorte (imagem inteira)
+            ApplyCrop(
+                new Int32Rect(
+                    0,
+                    0,
+                    _originalImage.PixelWidth,
+                    _originalImage.PixelHeight
+                )
+            );
+
+
+            _toastTimer.Tick +=
+                (_, _) =>
+                {
+                    _toastTimer.Stop();
+                    HideToast();
+                };
+
+            Closed +=
+                (_, _) => _toastTimer.Stop();
+
+
+            PreviewKeyDown +=
+                EditorWindow_PreviewKeyDown;
+
+
+            // Capturas maiores que a janela já abrem ajustadas
+            Loaded +=
+                (_, _) =>
+                    Dispatcher.BeginInvoke(
+                        new Action(FitZoomIfLarger),
+                        DispatcherPriority.Loaded
+                    );
+
+
+            MagnifierImage.Source =
+                _magnifierBitmap;
+
+
+            SetCurrentColor(
+                Color.FromRgb(
+                    255,
+                    59,
+                    48
+                ),
+                false,
+                true
+            );
+
+
+            UpdateImageInfo();
 
 
             SetTool(
@@ -142,6 +323,12 @@ namespace CapturaTela
             object sender,
             RoutedEventArgs e)
         {
+            if (_isEyedropperActive)
+            {
+                EndEyedropper();
+            }
+
+
             CommitActiveText();
 
 
@@ -175,6 +362,16 @@ namespace CapturaTela
         private void SetTool(
             EditorTool tool)
         {
+            if (
+                tool == EditorTool.Crop &&
+                _currentTool != EditorTool.Crop
+            )
+            {
+                _toolBeforeCrop =
+                    _currentTool;
+            }
+
+
             _currentTool =
                 tool;
 
@@ -219,6 +416,18 @@ namespace CapturaTela
             HideToolButton.Background =
                 normalBrush;
 
+            MaskToolButton.Background =
+                normalBrush;
+
+            HighlighterToolButton.Background =
+                normalBrush;
+
+            StepToolButton.Background =
+                normalBrush;
+
+            CropToolButton.Background =
+                normalBrush;
+
 
             // Ativa o escolhido
 
@@ -230,7 +439,7 @@ namespace CapturaTela
                         activeBrush;
 
                     ToolInfoText.Text =
-                        "Ferramenta: Caneta";
+                        "Caneta: arraste para desenhar à mão livre";
 
                     break;
 
@@ -241,7 +450,7 @@ namespace CapturaTela
                         activeBrush;
 
                     ToolInfoText.Text =
-                        "Ferramenta: Retângulo";
+                        "Retângulo: arraste para desenhar o contorno";
 
                     break;
 
@@ -252,7 +461,7 @@ namespace CapturaTela
                         activeBrush;
 
                     ToolInfoText.Text =
-                        "Ferramenta: Elipse";
+                        "Elipse: arraste para desenhar o contorno";
 
                     break;
 
@@ -263,7 +472,7 @@ namespace CapturaTela
                         activeBrush;
 
                     ToolInfoText.Text =
-                        "Ferramenta: Seta";
+                        "Seta: arraste do início até a ponta";
 
                     break;
 
@@ -288,7 +497,70 @@ namespace CapturaTela
                         "Ocultar: escolha uma cor e arraste sobre a área";
 
                     break;
+
+
+                case EditorTool.Mask:
+
+                    MaskToolButton.Background =
+                        activeBrush;
+
+                    ToolInfoText.Text =
+                        MaskToolInfo();
+
+                    break;
+
+
+                case EditorTool.Highlighter:
+
+                    HighlighterToolButton.Background =
+                        activeBrush;
+
+                    ToolInfoText.Text =
+                        "Marca-texto: arraste sobre o que quer destacar";
+
+                    break;
+
+
+                case EditorTool.Step:
+
+                    StepToolButton.Background =
+                        activeBrush;
+
+                    ToolInfoText.Text =
+                        $"Passos: clique para inserir o número {NextStepNumber()}";
+
+                    break;
+
+
+                case EditorTool.Crop:
+
+                    CropToolButton.Background =
+                        activeBrush;
+
+                    ToolInfoText.Text =
+                        "Recortar: arraste sobre a parte que deve ficar (Esc cancela)";
+
+                    break;
             }
+
+
+            // "Esp." não se aplica ao mosaico; no lugar dele
+            // aparece o nível do mascaramento.
+
+            bool isMask =
+                tool == EditorTool.Mask;
+
+            ThicknessLabel.Visibility =
+                isMask ? Visibility.Collapsed : Visibility.Visible;
+
+            ThicknessComboBox.Visibility =
+                isMask ? Visibility.Collapsed : Visibility.Visible;
+
+            MaskLevelLabel.Visibility =
+                isMask ? Visibility.Visible : Visibility.Collapsed;
+
+            MaskLevelComboBox.Visibility =
+                isMask ? Visibility.Visible : Visibility.Collapsed;
         }
 
 
@@ -308,20 +580,449 @@ namespace CapturaTela
                 button.Tag?.ToString();
 
 
-            if (
-                string.IsNullOrWhiteSpace(
-                    hex
-                )
-            )
-            {
+            if (string.IsNullOrWhiteSpace(hex))
                 return;
-            }
+
+
+            if (!TryParseHexColor(hex, out Color color))
+                return;
+
+
+            SetCurrentColor(
+                color,
+                true,
+                true
+            );
+        }
+
+
+        // =====================================================
+        // ABRIR / FECHAR SELETOR COMPLETO
+        // =====================================================
+
+        private void ColorPickerButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            CommitActiveText();
+
+
+            ColorPickerPopup.IsOpen =
+                true;
+
+
+            Dispatcher.BeginInvoke(
+                new Action(
+                    () =>
+                    {
+                        SyncColorPickerFromColor(
+                            GetCurrentColor()
+                        );
+                    }
+                ),
+                DispatcherPriority.Loaded
+            );
+        }
+
+
+        private void CloseColorPicker_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            ColorPickerPopup.IsOpen =
+                false;
+        }
+
+
+        // =====================================================
+        // MATRIZ COMPLETA DE CORES
+        // =====================================================
+
+        private void ColorMatrix_MouseLeftButtonDown(
+            object sender,
+            MouseButtonEventArgs e)
+        {
+            _isColorMatrixDragging =
+                true;
+
+
+            ColorMatrix.CaptureMouse();
+
+
+            UpdateColorFromMatrix(
+                e.GetPosition(
+                    ColorMatrix
+                )
+            );
+
+
+            e.Handled =
+                true;
+        }
+
+
+        private void ColorMatrix_MouseMove(
+            object sender,
+            MouseEventArgs e)
+        {
+            if (!_isColorMatrixDragging)
+                return;
+
+
+            UpdateColorFromMatrix(
+                e.GetPosition(
+                    ColorMatrix
+                )
+            );
+        }
+
+
+        private void ColorMatrix_MouseLeftButtonUp(
+            object sender,
+            MouseButtonEventArgs e)
+        {
+            if (!_isColorMatrixDragging)
+                return;
+
+
+            UpdateColorFromMatrix(
+                e.GetPosition(
+                    ColorMatrix
+                )
+            );
+
+
+            _isColorMatrixDragging =
+                false;
+
+
+            ColorMatrix.ReleaseMouseCapture();
+
+
+            AddRecentColor(
+                GetCurrentColor()
+            );
+
+
+            e.Handled =
+                true;
+        }
+
+
+        private void UpdateColorFromMatrix(
+            Point point)
+        {
+            double width =
+                GetActualOrDeclaredWidth(
+                    ColorMatrix,
+                    270
+                );
+
+
+            double height =
+                GetActualOrDeclaredHeight(
+                    ColorMatrix,
+                    180
+                );
+
+
+            double x =
+                Math.Clamp(
+                    point.X,
+                    0,
+                    width
+                );
+
+
+            double y =
+                Math.Clamp(
+                    point.Y,
+                    0,
+                    height
+                );
+
+
+            _currentSaturation =
+                width <= 0
+                    ? 0
+                    : x / width;
+
+
+            _currentValue =
+                height <= 0
+                    ? 0
+                    : 1.0 - (y / height);
 
 
             Color color =
-                (Color)
-                ColorConverter.ConvertFromString(
-                    hex
+                HsvToRgb(
+                    _currentHue,
+                    _currentSaturation,
+                    _currentValue
+                );
+
+
+            SetCurrentColor(
+                color,
+                false,
+                false
+            );
+
+
+            PositionColorMatrixSelector(
+                x,
+                y
+            );
+        }
+
+
+        // =====================================================
+        // BARRA DE TONALIDADE
+        // =====================================================
+
+        private void HueBar_MouseLeftButtonDown(
+            object sender,
+            MouseButtonEventArgs e)
+        {
+            _isHueDragging =
+                true;
+
+
+            HueBar.CaptureMouse();
+
+
+            UpdateHueFromBar(
+                e.GetPosition(
+                    HueBar
+                )
+            );
+
+
+            e.Handled =
+                true;
+        }
+
+
+        private void HueBar_MouseMove(
+            object sender,
+            MouseEventArgs e)
+        {
+            if (!_isHueDragging)
+                return;
+
+
+            UpdateHueFromBar(
+                e.GetPosition(
+                    HueBar
+                )
+            );
+        }
+
+
+        private void HueBar_MouseLeftButtonUp(
+            object sender,
+            MouseButtonEventArgs e)
+        {
+            if (!_isHueDragging)
+                return;
+
+
+            UpdateHueFromBar(
+                e.GetPosition(
+                    HueBar
+                )
+            );
+
+
+            _isHueDragging =
+                false;
+
+
+            HueBar.ReleaseMouseCapture();
+
+
+            AddRecentColor(
+                GetCurrentColor()
+            );
+
+
+            e.Handled =
+                true;
+        }
+
+
+        private void UpdateHueFromBar(
+            Point point)
+        {
+            double width =
+                GetActualOrDeclaredWidth(
+                    HueBar,
+                    270
+                );
+
+
+            double x =
+                Math.Clamp(
+                    point.X,
+                    0,
+                    width
+                );
+
+
+            _currentHue =
+                width <= 0
+                    ? 0
+                    : (x / width) * 360.0;
+
+
+            if (_currentHue >= 360.0)
+            {
+                _currentHue =
+                    359.999;
+            }
+
+
+            UpdateColorMatrixHueLayer();
+
+
+            PositionHueSelector(
+                x
+            );
+
+
+            Color color =
+                HsvToRgb(
+                    _currentHue,
+                    _currentSaturation,
+                    _currentValue
+                );
+
+
+            SetCurrentColor(
+                color,
+                false,
+                false
+            );
+        }
+
+
+        // =====================================================
+        // HEX / RGB
+        // =====================================================
+
+        private void HexColorTextBox_PreviewKeyDown(
+            object sender,
+            KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter)
+                return;
+
+
+            e.Handled =
+                true;
+
+
+            ApplyHexTextBoxColor();
+        }
+
+
+        private void HexColorTextBox_LostKeyboardFocus(
+            object sender,
+            KeyboardFocusChangedEventArgs e)
+        {
+            ApplyHexTextBoxColor();
+        }
+
+
+        private void ApplyHexTextBoxColor()
+        {
+            if (HexColorTextBox == null)
+                return;
+
+
+            string text =
+                HexColorTextBox.Text.Trim();
+
+
+            if (!text.StartsWith("#"))
+            {
+                text =
+                    "#" + text;
+            }
+
+
+            if (TryParseHexColor(
+                text,
+                out Color color
+            ))
+            {
+                SetCurrentColor(
+                    color,
+                    true,
+                    true
+                );
+            }
+            else
+            {
+                UpdateColorDetails(
+                    GetCurrentColor()
+                );
+            }
+        }
+
+
+        private static bool TryParseHexColor(
+            string value,
+            out Color color)
+        {
+            color =
+                Colors.Transparent;
+
+
+            try
+            {
+                object? parsed =
+                    ColorConverter.ConvertFromString(
+                        value
+                    );
+
+
+                if (parsed is Color parsedColor)
+                {
+                    color =
+                        Color.FromRgb(
+                            parsedColor.R,
+                            parsedColor.G,
+                            parsedColor.B
+                        );
+
+
+                    return true;
+                }
+            }
+            catch
+            {
+            }
+
+
+            return false;
+        }
+
+
+        // =====================================================
+        // DEFINE A COR ATUAL
+        // =====================================================
+
+        private void SetCurrentColor(
+            Color color,
+            bool addToRecent,
+            bool syncPicker)
+        {
+            color =
+                Color.FromRgb(
+                    color.R,
+                    color.G,
+                    color.B
                 );
 
 
@@ -333,12 +1034,1102 @@ namespace CapturaTela
 
             CurrentColorIndicator.Background =
                 _currentBrush;
+
+
+            if (syncPicker)
+            {
+                SyncColorPickerFromColor(
+                    color
+                );
+            }
+            else
+            {
+                UpdateColorDetails(
+                    color
+                );
+            }
+
+
+            if (addToRecent)
+            {
+                AddRecentColor(
+                    color
+                );
+            }
+        }
+
+
+        private Color GetCurrentColor()
+        {
+            if (_currentBrush is SolidColorBrush solidBrush)
+            {
+                return solidBrush.Color;
+            }
+
+
+            return Colors.Black;
+        }
+
+
+        private void SyncColorPickerFromColor(
+            Color color)
+        {
+            if (_updatingColorPicker)
+                return;
+
+
+            _updatingColorPicker =
+                true;
+
+
+            RgbToHsv(
+                color,
+                out _currentHue,
+                out _currentSaturation,
+                out _currentValue
+            );
+
+
+            UpdateColorMatrixHueLayer();
+
+
+            UpdateColorDetails(
+                color
+            );
+
+
+            double matrixWidth =
+                GetActualOrDeclaredWidth(
+                    ColorMatrix,
+                    270
+                );
+
+
+            double matrixHeight =
+                GetActualOrDeclaredHeight(
+                    ColorMatrix,
+                    180
+                );
+
+
+            PositionColorMatrixSelector(
+                _currentSaturation *
+                matrixWidth,
+
+                (1.0 - _currentValue) *
+                matrixHeight
+            );
+
+
+            double hueWidth =
+                GetActualOrDeclaredWidth(
+                    HueBar,
+                    270
+                );
+
+
+            PositionHueSelector(
+                (_currentHue / 360.0) *
+                hueWidth
+            );
+
+
+            _updatingColorPicker =
+                false;
+        }
+
+
+        private void UpdateColorMatrixHueLayer()
+        {
+            if (ColorMatrixHueLayer == null)
+                return;
+
+
+            Color hueColor =
+                HsvToRgb(
+                    _currentHue,
+                    1.0,
+                    1.0
+                );
+
+
+            ColorMatrixHueLayer.Background =
+                new SolidColorBrush(
+                    hueColor
+                );
+        }
+
+
+        private void UpdateColorDetails(
+            Color color)
+        {
+            string hex =
+                FormatColorHex(
+                    color
+                );
+
+
+            CurrentColorHexText.Text =
+                hex;
+
+
+            ColorPickerPreview.Background =
+                new SolidColorBrush(
+                    color
+                );
+
+
+            HexColorTextBox.Text =
+                hex;
+
+
+            RgbColorText.Text =
+                $"RGB {color.R}, {color.G}, {color.B}";
+        }
+
+
+        private static string FormatColorHex(
+            Color color)
+        {
+            return $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+        }
+
+
+        private void PositionColorMatrixSelector(
+            double x,
+            double y)
+        {
+            if (ColorMatrixSelector == null)
+                return;
+
+
+            Canvas.SetLeft(
+                ColorMatrixSelector,
+                x -
+                (
+                    ColorMatrixSelector.Width /
+                    2.0
+                )
+            );
+
+
+            Canvas.SetTop(
+                ColorMatrixSelector,
+                y -
+                (
+                    ColorMatrixSelector.Height /
+                    2.0
+                )
+            );
+        }
+
+
+        private void PositionHueSelector(
+            double x)
+        {
+            if (HueSelector == null)
+                return;
+
+
+            Canvas.SetLeft(
+                HueSelector,
+                x -
+                (
+                    HueSelector.Width /
+                    2.0
+                )
+            );
+        }
+
+
+        private static double GetActualOrDeclaredWidth(
+            FrameworkElement element,
+            double fallback)
+        {
+            if (element.ActualWidth > 0)
+                return element.ActualWidth;
+
+
+            if (
+                !double.IsNaN(
+                    element.Width
+                ) &&
+                element.Width > 0
+            )
+            {
+                return element.Width;
+            }
+
+
+            return fallback;
+        }
+
+
+        private static double GetActualOrDeclaredHeight(
+            FrameworkElement element,
+            double fallback)
+        {
+            if (element.ActualHeight > 0)
+                return element.ActualHeight;
+
+
+            if (
+                !double.IsNaN(
+                    element.Height
+                ) &&
+                element.Height > 0
+            )
+            {
+                return element.Height;
+            }
+
+
+            return fallback;
+        }
+
+
+        // =====================================================
+        // CORES RECENTES
+        // =====================================================
+
+        private void AddRecentColor(
+            Color color)
+        {
+            color =
+                Color.FromRgb(
+                    color.R,
+                    color.G,
+                    color.B
+                );
+
+
+            _recentColors.RemoveAll(
+                existing =>
+                    existing.R == color.R &&
+                    existing.G == color.G &&
+                    existing.B == color.B
+            );
+
+
+            _recentColors.Insert(
+                0,
+                color
+            );
+
+
+            if (_recentColors.Count > 8)
+            {
+                _recentColors.RemoveRange(
+                    8,
+                    _recentColors.Count - 8
+                );
+            }
+
+
+            RebuildRecentColors();
+        }
+
+
+        private void RebuildRecentColors()
+        {
+            RecentColorsPanel.Children.Clear();
+
+
+            foreach (Color color in _recentColors)
+            {
+                string hex =
+                    FormatColorHex(
+                        color
+                    );
+
+
+                Button button =
+                    new Button
+                    {
+                        Background =
+                            new SolidColorBrush(
+                                color
+                            ),
+
+                        Tag =
+                            hex,
+
+                        ToolTip =
+                            hex,
+
+                        Style =
+                            (Style)FindResource(
+                                "ColorButton"
+                            )
+                    };
+
+
+                button.Click +=
+                    Color_Click;
+
+
+                RecentColorsPanel.Children.Add(
+                    button
+                );
+            }
+        }
+
+
+        // =====================================================
+        // CONVERSÃO HSV <-> RGB
+        // =====================================================
+
+        private static void RgbToHsv(
+            Color color,
+            out double hue,
+            out double saturation,
+            out double value)
+        {
+            double r =
+                color.R / 255.0;
+
+            double g =
+                color.G / 255.0;
+
+            double b =
+                color.B / 255.0;
+
+
+            double max =
+                Math.Max(
+                    r,
+                    Math.Max(
+                        g,
+                        b
+                    )
+                );
+
+
+            double min =
+                Math.Min(
+                    r,
+                    Math.Min(
+                        g,
+                        b
+                    )
+                );
+
+
+            double delta =
+                max - min;
+
+
+            value =
+                max;
+
+
+            saturation =
+                max <= 0
+                    ? 0
+                    : delta / max;
+
+
+            if (delta <= 0.000001)
+            {
+                hue =
+                    0;
+
+                return;
+            }
+
+
+            if (Math.Abs(max - r) < 0.000001)
+            {
+                hue =
+                    60.0 *
+                    (
+                        ((g - b) / delta) %
+                        6.0
+                    );
+            }
+            else if (
+                Math.Abs(
+                    max - g
+                ) <
+                0.000001
+            )
+            {
+                hue =
+                    60.0 *
+                    (
+                        ((b - r) / delta) +
+                        2.0
+                    );
+            }
+            else
+            {
+                hue =
+                    60.0 *
+                    (
+                        ((r - g) / delta) +
+                        4.0
+                    );
+            }
+
+
+            if (hue < 0)
+            {
+                hue +=
+                    360.0;
+            }
+        }
+
+
+        private static Color HsvToRgb(
+            double hue,
+            double saturation,
+            double value)
+        {
+            hue =
+                ((hue % 360.0) + 360.0) %
+                360.0;
+
+
+            saturation =
+                Math.Clamp(
+                    saturation,
+                    0.0,
+                    1.0
+                );
+
+
+            value =
+                Math.Clamp(
+                    value,
+                    0.0,
+                    1.0
+                );
+
+
+            double chroma =
+                value *
+                saturation;
+
+
+            double x =
+                chroma *
+                (
+                    1.0 -
+                    Math.Abs(
+                        ((hue / 60.0) % 2.0) -
+                        1.0
+                    )
+                );
+
+
+            double m =
+                value -
+                chroma;
+
+
+            double r1;
+            double g1;
+            double b1;
+
+
+            if (hue < 60)
+            {
+                r1 = chroma;
+                g1 = x;
+                b1 = 0;
+            }
+            else if (hue < 120)
+            {
+                r1 = x;
+                g1 = chroma;
+                b1 = 0;
+            }
+            else if (hue < 180)
+            {
+                r1 = 0;
+                g1 = chroma;
+                b1 = x;
+            }
+            else if (hue < 240)
+            {
+                r1 = 0;
+                g1 = x;
+                b1 = chroma;
+            }
+            else if (hue < 300)
+            {
+                r1 = x;
+                g1 = 0;
+                b1 = chroma;
+            }
+            else
+            {
+                r1 = chroma;
+                g1 = 0;
+                b1 = x;
+            }
+
+
+            byte r =
+                (byte)Math.Round(
+                    (r1 + m) *
+                    255.0
+                );
+
+
+            byte g =
+                (byte)Math.Round(
+                    (g1 + m) *
+                    255.0
+                );
+
+
+            byte b =
+                (byte)Math.Round(
+                    (b1 + m) *
+                    255.0
+                );
+
+
+            return Color.FromRgb(
+                r,
+                g,
+                b
+            );
+        }
+
+
+        // =====================================================
+        // CONTA-GOTAS
+        // =====================================================
+
+        private void EyedropperButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            CommitActiveText();
+
+
+            ColorPickerPopup.IsOpen =
+                false;
+
+
+            _isEyedropperActive =
+                true;
+
+
+            EyedropperMagnifier.Visibility =
+                Visibility.Collapsed;
+
+
+            AnnotationCanvas.Cursor =
+                Cursors.Cross;
+
+
+            ToolInfoText.Text =
+                "Conta-gotas: mova sobre a imagem e clique no pixel desejado";
+        }
+
+
+        private void EndEyedropper()
+        {
+            _isEyedropperActive =
+                false;
+
+
+            EyedropperMagnifier.Visibility =
+                Visibility.Collapsed;
+
+
+            AnnotationCanvas.Cursor =
+                Cursors.Cross;
+
+
+            SetTool(
+                _currentTool
+            );
+        }
+
+
+        private void AnnotationCanvas_MouseLeave(
+            object sender,
+            MouseEventArgs e)
+        {
+            if (_isEyedropperActive)
+            {
+                EyedropperMagnifier.Visibility =
+                    Visibility.Collapsed;
+            }
+        }
+
+
+        private void EditorWindow_PreviewKeyDown(
+            object sender,
+            KeyEventArgs e)
+        {
+            // Esc durante "Recortar" volta à ferramenta anterior
+            if (
+                e.Key == Key.Escape &&
+                _currentTool == EditorTool.Crop &&
+                _activeTextBox == null
+            )
+            {
+                CancelCropDrag();
+
+                SetTool(
+                    _toolBeforeCrop
+                );
+
+                e.Handled =
+                    true;
+
+                return;
+            }
+
+            if (
+                _isEyedropperActive &&
+                e.Key == Key.Escape
+            )
+            {
+                EndEyedropper();
+
+
+                e.Handled =
+                    true;
+            }
+        }
+
+
+        // =====================================================
+        // IMAGEM PARA AMOSTRAGEM DE PIXEL
+        // =====================================================
+
+        private void InitializeSamplingImage()
+        {
+            if (
+                _originalImage.Format ==
+                PixelFormats.Bgra32
+            )
+            {
+                _samplingImage =
+                    _originalImage;
+            }
+            else
+            {
+                FormatConvertedBitmap converted =
+                    new FormatConvertedBitmap(
+                        _originalImage,
+                        PixelFormats.Bgra32,
+                        null,
+                        0
+                    );
+
+
+                converted.Freeze();
+
+
+                _samplingImage =
+                    converted;
+            }
+
+
+            _samplingStride =
+                _samplingImage.PixelWidth *
+                4;
+
+
+            _samplingPixels =
+                new byte[
+                    _samplingStride *
+                    _samplingImage.PixelHeight
+                ];
+
+
+            _samplingImage.CopyPixels(
+                _samplingPixels,
+                _samplingStride,
+                0
+            );
+
+
+            _magnifierBitmap =
+                new WriteableBitmap(
+                    MagnifierPixelCount,
+                    MagnifierPixelCount,
+                    96,
+                    96,
+                    PixelFormats.Bgra32,
+                    null
+                );
+        }
+
+
+        private Color GetOriginalPixelColor(
+            Point point)
+        {
+            int x =
+                Math.Clamp(
+                    (int)Math.Floor(
+                        point.X
+                    ),
+                    0,
+                    _samplingImage.PixelWidth - 1
+                );
+
+
+            int y =
+                Math.Clamp(
+                    (int)Math.Floor(
+                        point.Y
+                    ),
+                    0,
+                    _samplingImage.PixelHeight - 1
+                );
+
+
+            return GetOriginalPixelColor(
+                x,
+                y
+            );
+        }
+
+
+        private Color GetOriginalPixelColor(
+            int x,
+            int y)
+        {
+            x =
+                Math.Clamp(
+                    x,
+                    0,
+                    _samplingImage.PixelWidth - 1
+                );
+
+
+            y =
+                Math.Clamp(
+                    y,
+                    0,
+                    _samplingImage.PixelHeight - 1
+                );
+
+
+            int index =
+                (y * _samplingStride) +
+                (x * 4);
+
+
+            byte blue =
+                _samplingPixels[
+                    index
+                ];
+
+
+            byte green =
+                _samplingPixels[
+                    index + 1
+                ];
+
+
+            byte red =
+                _samplingPixels[
+                    index + 2
+                ];
+
+
+            return Color.FromRgb(
+                red,
+                green,
+                blue
+            );
+        }
+
+
+        private void UpdateEyedropperMagnifier(
+            Point point)
+        {
+            int centerX =
+                Math.Clamp(
+                    (int)Math.Floor(
+                        point.X
+                    ),
+                    0,
+                    _samplingImage.PixelWidth - 1
+                );
+
+
+            int centerY =
+                Math.Clamp(
+                    (int)Math.Floor(
+                        point.Y
+                    ),
+                    0,
+                    _samplingImage.PixelHeight - 1
+                );
+
+
+            int half =
+                MagnifierPixelCount /
+                2;
+
+
+            int destinationStride =
+                MagnifierPixelCount *
+                4;
+
+
+            byte[] buffer =
+                new byte[
+                    destinationStride *
+                    MagnifierPixelCount
+                ];
+
+
+            for (
+                int outputY = 0;
+                outputY < MagnifierPixelCount;
+                outputY++
+            )
+            {
+                int sourceY =
+                    Math.Clamp(
+                        centerY +
+                        outputY -
+                        half,
+                        0,
+                        _samplingImage.PixelHeight - 1
+                    );
+
+
+                for (
+                    int outputX = 0;
+                    outputX < MagnifierPixelCount;
+                    outputX++
+                )
+                {
+                    int sourceX =
+                        Math.Clamp(
+                            centerX +
+                            outputX -
+                            half,
+                            0,
+                            _samplingImage.PixelWidth - 1
+                        );
+
+
+                    int sourceIndex =
+                        (sourceY * _samplingStride) +
+                        (sourceX * 4);
+
+
+                    int destinationIndex =
+                        (outputY * destinationStride) +
+                        (outputX * 4);
+
+
+                    buffer[
+                        destinationIndex
+                    ] =
+                        _samplingPixels[
+                            sourceIndex
+                        ];
+
+
+                    buffer[
+                        destinationIndex + 1
+                    ] =
+                        _samplingPixels[
+                            sourceIndex + 1
+                        ];
+
+
+                    buffer[
+                        destinationIndex + 2
+                    ] =
+                        _samplingPixels[
+                            sourceIndex + 2
+                        ];
+
+
+                    buffer[
+                        destinationIndex + 3
+                    ] =
+                        255;
+                }
+            }
+
+
+            _magnifierBitmap.WritePixels(
+                new Int32Rect(
+                    0,
+                    0,
+                    MagnifierPixelCount,
+                    MagnifierPixelCount
+                ),
+                buffer,
+                destinationStride,
+                0
+            );
+
+
+            Color pixelColor =
+                GetOriginalPixelColor(
+                    centerX,
+                    centerY
+                );
+
+
+            MagnifierColorSwatch.Background =
+                new SolidColorBrush(
+                    pixelColor
+                );
+
+
+            MagnifierHexText.Text =
+                FormatColorHex(
+                    pixelColor
+                );
+
+
+            MagnifierRgbText.Text =
+                $"RGB {pixelColor.R}, {pixelColor.G}, {pixelColor.B}";
+
+
+            PositionEyedropperMagnifier(
+                point
+            );
+
+
+            EyedropperMagnifier.Visibility =
+                Visibility.Visible;
+        }
+
+
+        private void PositionEyedropperMagnifier(
+            Point point)
+        {
+            const double offset =
+                24;
+
+
+            double magnifierWidth =
+                EyedropperMagnifier.Width;
+
+
+            double magnifierHeight =
+                EyedropperMagnifier.ActualHeight > 0
+                    ? EyedropperMagnifier.ActualHeight
+                    : 190;
+
+
+            double left =
+                point.X +
+                offset;
+
+
+            double top =
+                point.Y +
+                offset;
+
+
+            if (
+                left +
+                magnifierWidth >
+                _cropRect.X + _cropRect.Width
+            )
+            {
+                left =
+                    point.X -
+                    magnifierWidth -
+                    offset;
+            }
+
+
+            if (
+                top +
+                magnifierHeight >
+                _cropRect.Y + _cropRect.Height
+            )
+            {
+                top =
+                    point.Y -
+                    magnifierHeight -
+                    offset;
+            }
+
+
+            left =
+                Math.Max(
+                    _cropRect.X,
+                    left
+                );
+
+
+            top =
+                Math.Max(
+                    _cropRect.Y,
+                    top
+                );
+
+
+            Canvas.SetLeft(
+                EyedropperMagnifier,
+                left
+            );
+
+
+            Canvas.SetTop(
+                EyedropperMagnifier,
+                top
+            );
         }
 
 
         // =====================================================
         // ESPESSURA
         // =====================================================
+
+        // =====================================================
+        // NÍVEL DO MASCARAMENTO
+        // =====================================================
+
+        private void MaskLevelComboBox_SelectionChanged(
+            object sender,
+            SelectionChangedEventArgs e)
+        {
+            if (sender is not ComboBox comboBox)
+                return;
+
+            if (
+                comboBox.SelectedIndex < 0 ||
+                comboBox.SelectedIndex >= MaskLevels.Length
+            )
+            {
+                return;
+            }
+
+            _maskLevelIndex =
+                comboBox.SelectedIndex;
+
+            // Pode disparar durante InitializeComponent
+            if (
+                ToolInfoText != null &&
+                _currentTool == EditorTool.Mask
+            )
+            {
+                ToolInfoText.Text =
+                    MaskToolInfo();
+            }
+        }
+
+
+        private string MaskToolInfo()
+        {
+            return
+                $"Mascarar ({MaskLevels[_maskLevelIndex].Name}): " +
+                "arraste sobre a área para pixelar";
+        }
+
 
         private void ThicknessComboBox_SelectionChanged(
             object sender,
@@ -388,6 +2179,41 @@ namespace CapturaTela
 
 
             // =================================================
+            // CONTA-GOTAS
+            // =================================================
+
+            if (_isEyedropperActive)
+            {
+                UpdateEyedropperMagnifier(
+                    point
+                );
+
+
+                Color sampledColor =
+                    GetOriginalPixelColor(
+                        point
+                    );
+
+
+                SetCurrentColor(
+                    sampledColor,
+                    true,
+                    true
+                );
+
+
+                EndEyedropper();
+
+
+                e.Handled =
+                    true;
+
+
+                return;
+            }
+
+
+            // =================================================
             // TEXTO
             // =================================================
 
@@ -400,6 +2226,28 @@ namespace CapturaTela
 
 
                 BeginText(
+                    point
+                );
+
+
+                e.Handled =
+                    true;
+
+
+                return;
+            }
+
+
+            // =================================================
+            // PASSOS (um clique, sem arrastar)
+            // =================================================
+
+            if (
+                _currentTool ==
+                EditorTool.Step
+            )
+            {
+                AddStepMarker(
                     point
                 );
 
@@ -613,7 +2461,10 @@ namespace CapturaTela
                                 CloneCurrentBrush(),
 
                             StrokeThickness =
-                                0
+                                0,
+
+                            Tag =
+                                PrivacyElementTag
                         };
 
 
@@ -638,6 +2489,156 @@ namespace CapturaTela
                     );
 
                     break;
+
+
+                // =============================================
+                // MASCARAR (prévia enquanto arrasta)
+                // =============================================
+
+                case EditorTool.Mask:
+
+                    Rectangle maskPreview =
+                        new Rectangle
+                        {
+                            Fill =
+                                new SolidColorBrush(
+                                    Color.FromArgb(70, 91, 95, 239)
+                                ),
+
+                            Stroke =
+                                new SolidColorBrush(
+                                    Color.FromRgb(124, 130, 255)
+                                ),
+
+                            StrokeThickness =
+                                1.5,
+
+                            StrokeDashArray =
+                                new DoubleCollection { 4, 3 }
+                        };
+
+
+                    _activeElement =
+                        maskPreview;
+
+
+                    AnnotationCanvas.Children.Add(
+                        maskPreview
+                    );
+
+
+                    Canvas.SetLeft(
+                        maskPreview,
+                        _startPoint.X
+                    );
+
+
+                    Canvas.SetTop(
+                        maskPreview,
+                        _startPoint.Y
+                    );
+
+                    break;
+
+
+                // =============================================
+                // MARCA-TEXTO
+                // =============================================
+
+                case EditorTool.Highlighter:
+
+                    Polyline highlight =
+                        new Polyline
+                        {
+                            // Cor atual com ~40% de opacidade
+                            Stroke =
+                                new SolidColorBrush(
+                                    WithAlpha(
+                                        GetCurrentColor(),
+                                        105
+                                    )
+                                ),
+
+                            // Bem mais largo que a caneta
+                            StrokeThickness =
+                                Math.Max(
+                                    14,
+                                    _strokeThickness * 4
+                                ),
+
+                            StrokeLineJoin =
+                                PenLineJoin.Round,
+
+                            StrokeStartLineCap =
+                                PenLineCap.Flat,
+
+                            StrokeEndLineCap =
+                                PenLineCap.Flat
+                        };
+
+
+                    highlight.Points.Add(
+                        _startPoint
+                    );
+
+
+                    _activeElement =
+                        highlight;
+
+
+                    AnnotationCanvas.Children.Add(
+                        highlight
+                    );
+
+                    break;
+
+
+                // =============================================
+                // RECORTAR (prévia enquanto arrasta)
+                // =============================================
+
+                case EditorTool.Crop:
+
+                    Rectangle cropPreview =
+                        new Rectangle
+                        {
+                            Fill =
+                                new SolidColorBrush(
+                                    Color.FromArgb(40, 255, 255, 255)
+                                ),
+
+                            Stroke =
+                                Brushes.White,
+
+                            StrokeThickness =
+                                1.5,
+
+                            StrokeDashArray =
+                                new DoubleCollection { 5, 3 }
+                        };
+
+
+                    _activeElement =
+                        cropPreview;
+
+
+                    AnnotationCanvas.Children.Add(
+                        cropPreview
+                    );
+
+
+                    Canvas.SetLeft(
+                        cropPreview,
+                        _startPoint.X
+                    );
+
+
+                    Canvas.SetTop(
+                        cropPreview,
+                        _startPoint.Y
+                    );
+
+                    break;
             }
         }
 
@@ -650,6 +2651,25 @@ namespace CapturaTela
             object sender,
             MouseEventArgs e)
         {
+            Point currentPoint =
+                ClampPoint(
+                    e.GetPosition(
+                        AnnotationCanvas
+                    )
+                );
+
+
+            if (_isEyedropperActive)
+            {
+                UpdateEyedropperMagnifier(
+                    currentPoint
+                );
+
+
+                return;
+            }
+
+
             if (
                 !_isDrawing ||
                 _activeElement == null
@@ -659,14 +2679,6 @@ namespace CapturaTela
             }
 
 
-            Point currentPoint =
-                ClampPoint(
-                    e.GetPosition(
-                        AnnotationCanvas
-                    )
-                );
-
-
             switch (_currentTool)
             {
                 // =============================================
@@ -674,6 +2686,7 @@ namespace CapturaTela
                 // =============================================
 
                 case EditorTool.Pen:
+                case EditorTool.Highlighter:
 
                     if (
                         _activeElement
@@ -754,6 +2767,8 @@ namespace CapturaTela
                 // =============================================
 
                 case EditorTool.Hide:
+                case EditorTool.Mask:
+                case EditorTool.Crop:
 
                     if (
                         _activeElement
@@ -806,6 +2821,7 @@ namespace CapturaTela
 
             if (
                 _currentTool != EditorTool.Pen &&
+                _currentTool != EditorTool.Highlighter &&
                 _currentTool != EditorTool.Arrow
             )
             {
@@ -842,6 +2858,52 @@ namespace CapturaTela
             }
 
 
+            // Recorte: a prévia some e o recorte é aplicado
+            // (não entra no desfazer; use "Desfazer recorte")
+
+            if (_currentTool == EditorTool.Crop)
+            {
+                AnnotationCanvas.Children.Remove(
+                    _activeElement
+                );
+
+
+                _activeElement =
+                    null;
+
+
+                ApplyCropFromPoints(
+                    _startPoint,
+                    endPoint
+                );
+
+
+                return;
+            }
+
+
+            // Troca a prévia pelo mosaico definitivo
+
+            if (_currentTool == EditorTool.Mask)
+            {
+                AnnotationCanvas.Children.Remove(
+                    _activeElement
+                );
+
+
+                _activeElement =
+                    CreatePixelatedMask(
+                        _startPoint,
+                        endPoint
+                    );
+
+
+                AnnotationCanvas.Children.Add(
+                    _activeElement
+                );
+            }
+
+
             _undoStack.Push(
                 _activeElement
             );
@@ -852,6 +2914,206 @@ namespace CapturaTela
 
             _activeElement =
                 null;
+        }
+
+
+        // =====================================================
+        // MASCARAR / MOSAICO
+        // =====================================================
+        //
+        // Cada bloco recebe a cor média dos pixels originais
+        // daquela região. O resultado é uma imagem nova: os
+        // pixels originais não ficam no elemento, então o
+        // mosaico não pode ser revertido na imagem salva ou
+        // copiada.
+
+        private Image CreatePixelatedMask(
+            Point start,
+            Point end)
+        {
+            int imageWidth =
+                _samplingImage.PixelWidth;
+
+            int imageHeight =
+                _samplingImage.PixelHeight;
+
+
+            int x0 =
+                Math.Clamp(
+                    (int)Math.Floor(Math.Min(start.X, end.X)),
+                    0,
+                    imageWidth - 1
+                );
+
+            int y0 =
+                Math.Clamp(
+                    (int)Math.Floor(Math.Min(start.Y, end.Y)),
+                    0,
+                    imageHeight - 1
+                );
+
+            int x1 =
+                Math.Clamp(
+                    (int)Math.Ceiling(Math.Max(start.X, end.X)),
+                    x0 + 1,
+                    imageWidth
+                );
+
+            int y1 =
+                Math.Clamp(
+                    (int)Math.Ceiling(Math.Max(start.Y, end.Y)),
+                    y0 + 1,
+                    imageHeight
+                );
+
+
+            int width =
+                x1 - x0;
+
+            int height =
+                y1 - y0;
+
+
+            // Áreas maiores recebem blocos maiores; o nível
+            // escolhido define o quanto.
+            MaskLevel level =
+                MaskLevels[_maskLevelIndex];
+
+            int blockSize =
+                level.SingleBlock
+                    ? Math.Max(width, height)
+                    : Math.Clamp(
+                        Math.Min(width, height) / level.Divisor,
+                        level.MinBlock,
+                        level.MaxBlock
+                    );
+
+
+            int outputStride =
+                width * 4;
+
+            byte[] output =
+                new byte[outputStride * height];
+
+
+            for (int blockY = 0; blockY < height; blockY += blockSize)
+            {
+                int blockHeight =
+                    Math.Min(blockSize, height - blockY);
+
+                for (int blockX = 0; blockX < width; blockX += blockSize)
+                {
+                    int blockWidth =
+                        Math.Min(blockSize, width - blockX);
+
+
+                    long blue = 0;
+                    long green = 0;
+                    long red = 0;
+
+                    for (int y = 0; y < blockHeight; y++)
+                    {
+                        int rowIndex =
+                            (y0 + blockY + y) * _samplingStride +
+                            (x0 + blockX) * 4;
+
+                        for (int x = 0; x < blockWidth; x++)
+                        {
+                            int index =
+                                rowIndex + x * 4;
+
+                            blue += _samplingPixels[index];
+                            green += _samplingPixels[index + 1];
+                            red += _samplingPixels[index + 2];
+                        }
+                    }
+
+
+                    int count =
+                        blockWidth * blockHeight;
+
+                    byte averageBlue = (byte)(blue / count);
+                    byte averageGreen = (byte)(green / count);
+                    byte averageRed = (byte)(red / count);
+
+
+                    for (int y = 0; y < blockHeight; y++)
+                    {
+                        int rowIndex =
+                            (blockY + y) * outputStride +
+                            blockX * 4;
+
+                        for (int x = 0; x < blockWidth; x++)
+                        {
+                            int index =
+                                rowIndex + x * 4;
+
+                            output[index] = averageBlue;
+                            output[index + 1] = averageGreen;
+                            output[index + 2] = averageRed;
+                            output[index + 3] = 255;
+                        }
+                    }
+                }
+            }
+
+
+            BitmapSource mosaic =
+                BitmapSource.Create(
+                    width,
+                    height,
+                    96,
+                    96,
+                    PixelFormats.Bgra32,
+                    null,
+                    output,
+                    outputStride
+                );
+
+            mosaic.Freeze();
+
+
+            Image mask =
+                new Image
+                {
+                    Source =
+                        mosaic,
+
+                    Width =
+                        width,
+
+                    Height =
+                        height,
+
+                    Stretch =
+                        Stretch.Fill,
+
+                    IsHitTestVisible =
+                        false,
+
+                    Tag =
+                        PrivacyElementTag
+                };
+
+
+            RenderOptions.SetBitmapScalingMode(
+                mask,
+                BitmapScalingMode.NearestNeighbor
+            );
+
+
+            Canvas.SetLeft(
+                mask,
+                x0
+            );
+
+            Canvas.SetTop(
+                mask,
+                y0
+            );
+
+
+            return mask;
         }
 
 
@@ -938,8 +3200,8 @@ namespace CapturaTela
                 Math.Min(
                     point.X,
                     Math.Max(
-                        0,
-                        AnnotationCanvas.ActualWidth -
+                        _cropRect.X,
+                        _cropRect.X + _cropRect.Width -
                         textBox.Width
                     )
                 );
@@ -949,8 +3211,8 @@ namespace CapturaTela
                 Math.Min(
                     point.Y,
                     Math.Max(
-                        0,
-                        AnnotationCanvas.ActualHeight -
+                        _cropRect.Y,
+                        _cropRect.Y + _cropRect.Height -
                         40
                     )
                 );
@@ -1520,17 +3782,18 @@ namespace CapturaTela
         private Point ClampPoint(
             Point point)
         {
+            // Limita à parte visível (recorte)
             return new Point(
                 Math.Clamp(
                     point.X,
-                    0,
-                    AnnotationCanvas.ActualWidth
+                    _cropRect.X,
+                    _cropRect.X + _cropRect.Width
                 ),
 
                 Math.Clamp(
                     point.Y,
-                    0,
-                    AnnotationCanvas.ActualHeight
+                    _cropRect.Y,
+                    _cropRect.Y + _cropRect.Height
                 )
             );
         }
@@ -1545,10 +3808,55 @@ namespace CapturaTela
             EditorSurface.UpdateLayout();
 
 
+            /*
+             * Desenha a EditorSurface através de um VisualBrush
+             * com Viewbox absoluto. Assim o resultado:
+             *  - respeita o recorte (só a área escolhida);
+             *  - ignora zoom e posição da superfície na tela;
+             *  - sai sempre em tamanho real (1 pixel = 1 pixel).
+             */
+            VisualBrush brush =
+                new VisualBrush(EditorSurface)
+                {
+                    ViewboxUnits =
+                        BrushMappingMode.Absolute,
+
+                    Viewbox =
+                        new Rect(
+                            _cropRect.X,
+                            _cropRect.Y,
+                            _cropRect.Width,
+                            _cropRect.Height
+                        ),
+
+                    Stretch =
+                        Stretch.Fill
+                };
+
+
+            DrawingVisual visual =
+                new DrawingVisual();
+
+
+            using (DrawingContext context = visual.RenderOpen())
+            {
+                context.DrawRectangle(
+                    brush,
+                    null,
+                    new Rect(
+                        0,
+                        0,
+                        _cropRect.Width,
+                        _cropRect.Height
+                    )
+                );
+            }
+
+
             RenderTargetBitmap bitmap =
                 new RenderTargetBitmap(
-                    _originalImage.PixelWidth,
-                    _originalImage.PixelHeight,
+                    _cropRect.Width,
+                    _cropRect.Height,
                     96,
                     96,
                     PixelFormats.Pbgra32
@@ -1556,7 +3864,7 @@ namespace CapturaTela
 
 
             bitmap.Render(
-                EditorSurface
+                visual
             );
 
 
@@ -1564,6 +3872,178 @@ namespace CapturaTela
 
 
             return bitmap;
+        }
+
+
+        // =====================================================
+        // IMAGEM PARA O OCR
+        // =====================================================
+        //
+        // O OCR usa a captura original (setas e textos do
+        // editor atrapalhariam), mas as áreas ocultadas ou
+        // mascaradas são cobertas: o que foi escondido não
+        // deve aparecer no texto extraído.
+
+        private BitmapSource RenderImageForOcr()
+        {
+            List<FrameworkElement> privacyElements =
+                AnnotationCanvas.Children
+                    .OfType<FrameworkElement>()
+                    .Where(
+                        element =>
+                            Equals(element.Tag, PrivacyElementTag)
+                    )
+                    .ToList();
+
+
+            if (privacyElements.Count == 0)
+                return CropToVisibleArea(_originalImage);
+
+
+            int width =
+                _originalImage.PixelWidth;
+
+            int height =
+                _originalImage.PixelHeight;
+
+
+            DrawingVisual visual =
+                new DrawingVisual();
+
+
+            using (DrawingContext context = visual.RenderOpen())
+            {
+                context.DrawImage(
+                    _originalImage,
+                    new Rect(0, 0, width, height)
+                );
+
+
+                foreach (FrameworkElement element in privacyElements)
+                {
+                    double left = Canvas.GetLeft(element);
+                    double top = Canvas.GetTop(element);
+
+                    if (double.IsNaN(left) || double.IsNaN(top))
+                        continue;
+
+                    // Cor sólida: até um mosaico poderia gerar
+                    // letras soltas no reconhecimento
+                    context.DrawRectangle(
+                        Brushes.Black,
+                        null,
+                        new Rect(
+                            left,
+                            top,
+                            element.Width,
+                            element.Height
+                        )
+                    );
+                }
+            }
+
+
+            RenderTargetBitmap bitmap =
+                new RenderTargetBitmap(
+                    width,
+                    height,
+                    96,
+                    96,
+                    PixelFormats.Pbgra32
+                );
+
+            bitmap.Render(visual);
+
+            bitmap.Freeze();
+
+
+            return CropToVisibleArea(bitmap);
+        }
+
+
+        private BitmapSource CropToVisibleArea(
+            BitmapSource image)
+        {
+            if (!IsCropped())
+                return image;
+
+            CroppedBitmap cropped =
+                new CroppedBitmap(
+                    image,
+                    _cropRect
+                );
+
+            cropped.Freeze();
+
+            return cropped;
+        }
+
+
+        // =====================================================
+        // OCR / EXTRAIR TEXTO
+        // =====================================================
+
+        private async void Ocr_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            try
+            {
+                CommitActiveText();
+
+                OcrButton.IsEnabled =
+                    false;
+
+                OcrButton.Content =
+                    "Lendo...";
+
+                ToolInfoText.Text =
+                    "OCR: reconhecendo texto da captura...";
+
+                /*
+                 * O OCR usa a captura original, sem setas
+                 * e textos do editor, mas com as áreas
+                 * ocultadas/mascaradas cobertas.
+                 */
+
+                string recognizedText =
+                    await OcrService.ExtractTextAsync(
+                        RenderImageForOcr()
+                    );
+
+                OcrResultWindow resultWindow =
+                    new OcrResultWindow(
+                        recognizedText
+                    )
+                    {
+                        Owner = this
+                    };
+
+                resultWindow.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Não foi possível reconhecer o texto da captura.\n\n" +
+                    ex.Message,
+                    "CapturaTela - OCR",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error
+                );
+            }
+            finally
+            {
+                OcrButton.Content =
+                    "Extrair texto";
+
+                OcrButton.IsEnabled =
+                    true;
+
+                // Volta a dica da ferramenta atual
+                SetTool(
+                    _currentTool
+                );
+            }
         }
 
 
@@ -1589,11 +4069,8 @@ namespace CapturaTela
                 );
 
 
-                MessageBox.Show(
-                    "Imagem copiada para a área de transferência.",
-                    "CapturaTela",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information
+                ShowToast(
+                    "Imagem copiada para a área de transferência"
                 );
             }
             catch (
@@ -1670,11 +4147,11 @@ namespace CapturaTela
                 );
 
 
-                MessageBox.Show(
-                    "Imagem salva com sucesso.",
-                    "CapturaTela",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information
+                ShowToast(
+                    "Imagem salva: " +
+                    System.IO.Path.GetFileName(
+                        dialog.FileName
+                    )
                 );
             }
             catch (
@@ -1721,6 +4198,515 @@ namespace CapturaTela
 
             encoder.Save(
                 stream
+            );
+        }
+
+
+        // =====================================================
+        // NOVO PRINT
+        // =====================================================
+
+        private void NewCapture_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            /*
+             * Usa o mesmo fluxo do atalho Ctrl + Shift + S.
+             * A MainWindow agenda a nova captura e fecha
+             * este editor; assim que ele fechar, a captura
+             * começa sem a janela principal reaparecer.
+             */
+            if (Application.Current is App app)
+            {
+                app.RequestAreaCapture();
+            }
+            else
+            {
+                Close();
+            }
+        }
+
+
+        // =====================================================
+        // PASSOS NUMERADOS
+        // =====================================================
+
+        private int NextStepNumber()
+        {
+            // Conta os passos que estão na tela: depois de um
+            // "Desfazer", o próximo número volta junto.
+            return AnnotationCanvas.Children
+                .OfType<FrameworkElement>()
+                .Count(
+                    element =>
+                        Equals(element.Tag, StepElementTag)
+                ) + 1;
+        }
+
+
+        private void AddStepMarker(
+            Point center)
+        {
+            int number =
+                NextStepNumber();
+
+            Color color =
+                GetCurrentColor();
+
+            double diameter =
+                24 + _strokeThickness * 2;
+
+
+            // Texto preto em cores claras, branco nas escuras
+            double luminance =
+                (0.299 * color.R +
+                 0.587 * color.G +
+                 0.114 * color.B) / 255.0;
+
+            Brush textBrush =
+                luminance > 0.62
+                    ? Brushes.Black
+                    : Brushes.White;
+
+
+            Grid marker =
+                new Grid
+                {
+                    Width =
+                        diameter,
+
+                    Height =
+                        diameter,
+
+                    Tag =
+                        StepElementTag,
+
+                    IsHitTestVisible =
+                        false
+                };
+
+
+            marker.Children.Add(
+                new Ellipse
+                {
+                    Fill =
+                        new SolidColorBrush(color),
+
+                    Stroke =
+                        Brushes.White,
+
+                    StrokeThickness =
+                        Math.Max(1.5, diameter / 14)
+                }
+            );
+
+
+            marker.Children.Add(
+                new TextBlock
+                {
+                    Text =
+                        number.ToString(),
+
+                    Foreground =
+                        textBrush,
+
+                    FontWeight =
+                        FontWeights.Bold,
+
+                    FontSize =
+                        diameter * (number >= 10 ? 0.42 : 0.52),
+
+                    HorizontalAlignment =
+                        HorizontalAlignment.Center,
+
+                    VerticalAlignment =
+                        VerticalAlignment.Center
+                }
+            );
+
+
+            Canvas.SetLeft(
+                marker,
+                center.X - diameter / 2
+            );
+
+            Canvas.SetTop(
+                marker,
+                center.Y - diameter / 2
+            );
+
+
+            AnnotationCanvas.Children.Add(
+                marker
+            );
+
+            _undoStack.Push(
+                marker
+            );
+
+            _redoStack.Clear();
+
+
+            ToolInfoText.Text =
+                $"Passos: clique para inserir o número {number + 1}";
+        }
+
+
+        private static Color WithAlpha(
+            Color color,
+            byte alpha)
+        {
+            return Color.FromArgb(
+                alpha,
+                color.R,
+                color.G,
+                color.B
+            );
+        }
+
+
+        // =====================================================
+        // RECORTE
+        // =====================================================
+
+        private bool IsCropped()
+        {
+            return
+                _cropRect.X != 0 ||
+                _cropRect.Y != 0 ||
+                _cropRect.Width != _originalImage.PixelWidth ||
+                _cropRect.Height != _originalImage.PixelHeight;
+        }
+
+
+        private void ApplyCropFromPoints(
+            Point start,
+            Point end)
+        {
+            int x0 =
+                (int)Math.Round(Math.Min(start.X, end.X));
+
+            int y0 =
+                (int)Math.Round(Math.Min(start.Y, end.Y));
+
+            int x1 =
+                (int)Math.Round(Math.Max(start.X, end.X));
+
+            int y1 =
+                (int)Math.Round(Math.Max(start.Y, end.Y));
+
+
+            // Já foi limitado ao recorte atual pelo ClampPoint
+            if (
+                x1 - x0 < 5 ||
+                y1 - y0 < 5
+            )
+            {
+                ShowToast(
+                    "Área muito pequena para recortar",
+                    false
+                );
+
+                return;
+            }
+
+
+            ApplyCrop(
+                new Int32Rect(
+                    x0,
+                    y0,
+                    x1 - x0,
+                    y1 - y0
+                )
+            );
+
+
+            SetTool(
+                _toolBeforeCrop
+            );
+
+
+            ShowToast(
+                $"Recortado para {x1 - x0} × {y1 - y0} pixels"
+            );
+        }
+
+
+        private void ApplyCrop(
+            Int32Rect crop)
+        {
+            _cropRect =
+                crop;
+
+
+            CropViewport.Width =
+                crop.Width;
+
+            CropViewport.Height =
+                crop.Height;
+
+
+            // Desloca a superfície para a área recortada
+            // ficar no canto superior esquerdo da janela
+            Canvas.SetLeft(
+                EditorSurface,
+                -crop.X
+            );
+
+            Canvas.SetTop(
+                EditorSurface,
+                -crop.Y
+            );
+
+
+            ResetCropButton.Visibility =
+                IsCropped()
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+
+            UpdateImageInfo();
+        }
+
+
+        private void CancelCropDrag()
+        {
+            if (
+                _isDrawing &&
+                _activeElement != null
+            )
+            {
+                AnnotationCanvas.Children.Remove(
+                    _activeElement
+                );
+            }
+
+            _isDrawing =
+                false;
+
+            _activeElement =
+                null;
+
+            AnnotationCanvas.ReleaseMouseCapture();
+        }
+
+
+        private void ResetCrop_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            CommitActiveText();
+
+            ApplyCrop(
+                new Int32Rect(
+                    0,
+                    0,
+                    _originalImage.PixelWidth,
+                    _originalImage.PixelHeight
+                )
+            );
+
+            ShowToast(
+                "Recorte desfeito"
+            );
+        }
+
+
+        private void UpdateImageInfo()
+        {
+            ImageInfoText.Text =
+                IsCropped()
+                    ? $"{_cropRect.Width} × {_cropRect.Height} pixels " +
+                      $"(recortado de {_originalImage.PixelWidth} × {_originalImage.PixelHeight})"
+                    : $"{_originalImage.PixelWidth} × {_originalImage.PixelHeight} pixels";
+        }
+
+
+        // =====================================================
+        // ZOOM
+        // =====================================================
+
+        private void SetZoom(
+            double zoom)
+        {
+            _zoom =
+                Math.Clamp(
+                    zoom,
+                    ZoomSteps[0],
+                    ZoomSteps[^1]
+                );
+
+            ZoomTransform.ScaleX =
+                _zoom;
+
+            ZoomTransform.ScaleY =
+                _zoom;
+
+            ZoomResetButton.Content =
+                $"{Math.Round(_zoom * 100)}%";
+        }
+
+
+        private void ZoomIn_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            SetZoom(
+                ZoomSteps.FirstOrDefault(
+                    step => step > _zoom + 0.001,
+                    ZoomSteps[^1]
+                )
+            );
+        }
+
+
+        private void ZoomOut_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            SetZoom(
+                ZoomSteps.LastOrDefault(
+                    step => step < _zoom - 0.001,
+                    ZoomSteps[0]
+                )
+            );
+        }
+
+
+        private void ZoomReset_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            SetZoom(1.0);
+        }
+
+
+        private void ZoomFit_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            SetZoom(
+                CalculateFitZoom()
+            );
+        }
+
+
+        private void FitZoomIfLarger()
+        {
+            double fit =
+                CalculateFitZoom();
+
+            SetZoom(
+                Math.Min(1.0, fit)
+            );
+        }
+
+
+        private double CalculateFitZoom()
+        {
+            // Margem (30) + moldura (10 de padding + 1 de borda)
+            const double chrome =
+                (30 + 11) * 2;
+
+            double availableWidth =
+                ImageScrollViewer.ViewportWidth - chrome;
+
+            double availableHeight =
+                ImageScrollViewer.ViewportHeight - chrome;
+
+            if (
+                availableWidth <= 0 ||
+                availableHeight <= 0
+            )
+            {
+                return 1.0;
+            }
+
+            return Math.Min(
+                availableWidth / _cropRect.Width,
+                availableHeight / _cropRect.Height
+            );
+        }
+
+
+        private void ImageScrollViewer_PreviewMouseWheel(
+            object sender,
+            MouseWheelEventArgs e)
+        {
+            // Ctrl + roda = zoom; sem Ctrl, rolagem normal
+            if (Keyboard.Modifiers != ModifierKeys.Control)
+                return;
+
+            if (e.Delta > 0)
+                ZoomIn_Click(sender, e);
+            else
+                ZoomOut_Click(sender, e);
+
+            e.Handled =
+                true;
+        }
+
+
+        // =====================================================
+        // AVISO DISCRETO (TOAST)
+        // =====================================================
+
+        private void ShowToast(
+            string message,
+            bool success = true)
+        {
+            ToastText.Text =
+                message;
+
+            ToastIcon.Text =
+                success ? "✓" : "!";
+
+            ToastIcon.Foreground =
+                new SolidColorBrush(
+                    success
+                        ? Color.FromRgb(74, 222, 128)
+                        : Color.FromRgb(251, 191, 36)
+                );
+
+            ToastBorder.Visibility =
+                Visibility.Visible;
+
+            ToastBorder.BeginAnimation(
+                OpacityProperty,
+                new DoubleAnimation(
+                    1,
+                    TimeSpan.FromMilliseconds(140)
+                )
+            );
+
+            // Reinicia a contagem se já estava visível
+            _toastTimer.Stop();
+            _toastTimer.Start();
+        }
+
+
+        private void HideToast()
+        {
+            DoubleAnimation fadeOut =
+                new DoubleAnimation(
+                    0,
+                    TimeSpan.FromMilliseconds(300)
+                );
+
+            fadeOut.Completed +=
+                (_, _) =>
+                {
+                    // Só esconde se nenhum aviso novo começou
+                    if (!_toastTimer.IsEnabled)
+                    {
+                        ToastBorder.Visibility =
+                            Visibility.Collapsed;
+                    }
+                };
+
+            ToastBorder.BeginAnimation(
+                OpacityProperty,
+                fadeOut
             );
         }
 

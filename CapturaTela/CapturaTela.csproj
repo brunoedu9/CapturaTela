@@ -2,10 +2,48 @@
 
 	<PropertyGroup>
 		<OutputType>WinExe</OutputType>
-		<TargetFramework>net10.0-windows</TargetFramework>
+
+		<TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+
+		<!-- Versão mínima para usar Windows.Media.Ocr (OCR nativo do Windows 10/11) -->
+		<SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+
 		<Nullable>enable</Nullable>
+
 		<ImplicitUsings>enable</ImplicitUsings>
+
 		<UseWPF>true</UseWPF>
+
+		<UseWindowsForms>true</UseWindowsForms>
+
+		<!-- Ícone do executável (Explorer, barra de tarefas, Alt+Tab) -->
+		<ApplicationIcon>Assets\logo.ico</ApplicationIcon>
+
+		<!-- Versão do app: usada no .exe e no instalador (build-installer.ps1) -->
+		<Version>1.0.0</Version>
+		<Product>CapturaTela</Product>
+		<AssemblyTitle>CapturaTela</AssemblyTitle>
 	</PropertyGroup>
+
+	<!--
+    O WinForms é usado somente para o NotifyIcon.
+
+    Removemos os namespaces abaixo dos "global usings"
+    para não entrarem em conflito com o WPF.
+  -->
+
+	<ItemGroup>
+
+		<Using Remove="System.Windows.Forms" />
+
+		<Using Remove="System.Drawing" />
+
+	</ItemGroup>
+
+	<!-- Logo embutido no executável (janelas e bandeja) -->
+	<ItemGroup>
+		<Resource Include="Assets\logo.ico" />
+		<Resource Include="Assets\logo.png" />
+	</ItemGroup>
 
 </Project>
