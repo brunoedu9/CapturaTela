@@ -1,48 +1,272 @@
+<div align="center">
+
+<img src="CapturaTela/Assets/logo.png" alt="CapturaTela" width="120"/>
+
 # CapturaTela
 
-Ferramenta de captura de tela para Windows (WPF / .NET 10): captura de área ou tela inteira,
-editor com anotações, mascaramento, OCR, atalho global `Ctrl + Shift + S` e ícone na bandeja.
+**Captura de tela para Windows com editor, mascaramento de dados e OCR.**
 
-## Requisitos
+Capture uma área ou a tela inteira, anote, esconda informações sensíveis
+e extraia o texto da imagem — tudo localmente, sem internet.
 
-- Windows 10 versão 2004 (19041) ou mais novo, 64 bits
-- Para compilar: [.NET 10 SDK](https://dotnet.microsoft.com/download)
+![Windows](https://img.shields.io/badge/Windows-10%202004%2B%20%7C%2011-0078D4?logo=windows&logoColor=white)
+![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
+![WPF](https://img.shields.io/badge/UI-WPF-5C2D91)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.0-2563EB)
+
+</div>
+
+---
+
+## Sumário
+
+- [Visão geral](#visão-geral)
+- [Funcionalidades](#funcionalidades)
+- [Instalação](#instalação)
+- [Como usar](#como-usar)
+- [Desenvolvimento](#desenvolvimento)
+- [Gerando o instalador](#gerando-o-instalador)
+- [Estrutura do projeto](#estrutura-do-projeto)
+- [Arquitetura](#arquitetura)
+- [Limitações conhecidas](#limitações-conhecidas)
+- [Roadmap](#roadmap)
+
+---
+
+## Visão geral
+
+O **CapturaTela** fica em segundo plano, na bandeja do Windows, e é acionado pelo atalho
+**`Ctrl + Shift + S`**. Depois de selecionar a área, a imagem é copiada automaticamente
+para a área de transferência e aberta no editor.
+
+<div align="center">
+  <img src="docs/images/editor.png" alt="Editor do CapturaTela" width="900"/>
+  <br/>
+  <sub>Editor com ferramentas de anotação, privacidade, recorte e zoom</sub>
+</div>
+
+---
+
+## Funcionalidades
+
+### Captura
+
+| Recurso | Descrição |
+|---|---|
+| **Selecionar área** | Escurece a tela e mostra o tamanho da seleção em pixels enquanto você arrasta |
+| **Tela inteira** | Captura toda a área de trabalho, incluindo todos os monitores |
+| **Atalho global** | `Ctrl + Shift + S` funciona de qualquer programa, mesmo com o app minimizado |
+| **Bandeja do Windows** | Fechar a janela mantém o app ativo; menu com *Nova captura*, *Abrir* e *Sair* |
+| **Iniciar com o Windows** | Opcional; inicia direto na bandeja, sem abrir janela |
+| **Cópia automática** | Toda captura vai para a área de transferência na hora |
+
+### Editor
+
+| Grupo | Ferramentas |
+|---|---|
+| **Desenho** | Caneta, Marca-texto, Retângulo, Elipse, Seta, Texto e **Passos** (círculos numerados 1, 2, 3… automaticamente) |
+| **Privacidade** | **Ocultar** (tarja de cor sólida) e **Mascarar** (mosaico em 4 níveis: Leve, Médio, Forte e Máximo) |
+| **Imagem** | **Recortar** (não destrutivo, com *Desfazer recorte*) e **Zoom** (botões, `Ctrl + roda do mouse` e *Ajustar*) |
+| **Cor** | Paleta, seletor completo (HSV), código hex/RGB, cores recentes e **conta-gotas** com lupa pixel a pixel |
+| **Edição** | Desfazer, Refazer e Limpar |
+| **Exportar** | Copiar, Salvar PNG e Novo print |
+
+### OCR — Extrair texto
+
+- Usa o **OCR nativo do Windows** (`Windows.Media.Ocr`): funciona offline e sem bibliotecas externas.
+- Reconhece no idioma configurado no Windows (ex.: Português).
+- Áreas **ocultadas ou mascaradas não aparecem** no texto extraído.
+- O resultado abre numa janela editável, para corrigir antes de copiar.
+
+### Privacidade
+
+- O mosaico é gerado a partir da média de cor de cada bloco e **substitui** os pixels
+  originais na imagem exportada — não é um filtro reversível.
+- Nada é enviado para a internet: captura, edição e OCR acontecem no seu computador.
+
+---
+
+## Instalação
+
+1. Baixe o `CapturaTela-Setup-<versão>.exe`.
+2. Execute o instalador. Ele **não pede permissão de administrador** e já inclui o .NET —
+   não é preciso instalar mais nada.
+3. Escolha, se quiser, criar atalho na área de trabalho e iniciar com o Windows.
+
+> [!NOTE]
+> Como o instalador ainda não tem assinatura digital, o Windows pode exibir o aviso
+> *"O Windows protegeu o computador"*. Clique em **Mais informações → Executar assim mesmo**.
+
+**Requisitos:** Windows 10 versão 2004 (build 19041) ou mais novo, 64 bits.
+
+**Desinstalar:** *Configurações → Aplicativos → Aplicativos instalados → CapturaTela*.
+A inicialização automática também é removida.
+
+---
+
+## Como usar
+
+1. Pressione **`Ctrl + Shift + S`** (ou clique em *Selecionar área*).
+2. Arraste sobre a região desejada. **`Esc`** cancela.
+3. A imagem já está copiada — cole onde quiser com `Ctrl + V`, ou edite no editor.
+4. No editor, use as ferramentas e finalize com **Copiar** ou **Salvar PNG**.
+
+### Atalhos
+
+| Onde | Atalho | Ação |
+|---|---|---|
+| Qualquer lugar | `Ctrl + Shift + S` | Nova captura de área |
+| Seleção de área | `Esc` | Cancelar |
+| Editor | `Ctrl + roda do mouse` | Zoom |
+| Editor (Recortar / Conta-gotas) | `Esc` | Cancelar a ferramenta |
+| Editor (Texto) | `Enter` / `Esc` | Confirmar / cancelar o texto |
+| Texto extraído | `Ctrl + Enter` | Copiar tudo e fechar |
+
+### Dicas
+
+- **Passos:** depois de *Desfazer*, a numeração continua do número certo.
+- **Mascarar:** para dados sensíveis (CPF, senhas, cartões) prefira o nível **Médio** ou mais forte.
+- **Recortar:** copiar, salvar e OCR usam apenas a área recortada; as anotações fora dela são mantidas
+  e voltam a aparecer em *Desfazer recorte*.
+
+---
+
+## Desenvolvimento
+
+### Pré-requisitos
+
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- Opcional: Visual Studio 2026 com a carga de trabalho *Desenvolvimento para desktop com .NET*
 
 ```powershell
 winget install Microsoft.DotNet.SDK.10
 ```
 
-## Rodar em modo de desenvolvimento
-
-Abra `CapturaTela.slnx` no Visual Studio e aperte F5, ou:
+### Executar
 
 ```powershell
+git clone https://github.com/brunoedu9/CapturaTela.git
+cd CapturaTela
 dotnet run --project CapturaTela/CapturaTela.csproj
 ```
 
-## Gerar o instalador
+Ou abra `CapturaTela.slnx` no Visual Studio e pressione **F5**.
 
-Pré-requisito extra (uma vez só):
+> O app inicia na bandeja quando recebe o argumento `--minimized`
+> (é assim que ele é aberto junto com o Windows).
+
+---
+
+## Gerando o instalador
+
+Pré-requisito adicional (uma vez):
 
 ```powershell
 winget install JRSoftware.InnoSetup
 ```
 
-Depois, na raiz do repositório:
+Na raiz do repositório:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
 ```
 
-O instalador sai em `artifacts\installer\CapturaTela-Setup-<versão>.exe`.
+O script:
 
-- Já inclui o .NET: quem instalar não precisa instalar mais nada.
-- Instala só para o usuário atual, sem pedir administrador.
-- Cria atalho no Menu Iniciar (e, opcionalmente, na área de trabalho).
-- Opção de iniciar junto com o Windows, direto na bandeja.
-- Aparece em "Aplicativos instalados" para desinstalar.
+1. publica o app em `Release`, `win-x64`, **self-contained** (com o .NET embutido);
+2. compila `installer/CapturaTela.iss` com o Inno Setup.
 
-### Nova versão
+Resultado: `artifacts/installer/CapturaTela-Setup-<versão>.exe`
 
-Aumente `<Version>` em `CapturaTela/CapturaTela.csproj` e gere o instalador de novo.
-Instalar a versão nova por cima atualiza a anterior.
+### Publicar uma nova versão
+
+1. Aumente `<Version>` em [`CapturaTela/CapturaTela.csproj`](CapturaTela/CapturaTela.csproj).
+2. Rode o `build-installer.ps1` novamente.
+
+Instalar a nova versão por cima **atualiza** a anterior (o `AppId` do instalador é fixo —
+não o altere). O instalador fecha o CapturaTela automaticamente, mesmo que esteja na bandeja.
+
+---
+
+## Estrutura do projeto
+
+```
+CapturaTela/
+├── CapturaTela.slnx               Solução
+├── build-installer.ps1            Publica o app e gera o instalador
+├── installer/
+│   └── CapturaTela.iss            Script do instalador (Inno Setup)
+├── docs/images/                   Imagens deste README
+└── CapturaTela/
+    ├── App.xaml(.cs)              Inicialização, bandeja, atalho global e ciclo de vida
+    ├── MainWindow.xaml(.cs)       Janela principal e fluxo de captura
+    ├── CaptureOverlay.xaml(.cs)   Tela de seleção de área
+    ├── EditorWindow.xaml(.cs)     Editor de imagem
+    ├── OcrResultWindow.xaml(.cs)  Janela do texto extraído
+    ├── Services/
+    │   ├── GlobalHotkeyService.cs Registro do Ctrl + Shift + S (RegisterHotKey)
+    │   ├── TrayIconService.cs     Ícone e menu da bandeja
+    │   ├── StartupService.cs      Iniciar com o Windows (registro HKCU\…\Run)
+    │   ├── OcrService.cs          OCR nativo do Windows
+    │   └── DarkTitleBar.cs        Barra de título escura (DWM)
+    ├── Themes/
+    │   └── DarkControls.xaml      ComboBox e barras de rolagem no tema escuro
+    └── Assets/
+        ├── logo.png
+        └── logo.ico               Ícone do executável, janelas e bandeja
+```
+
+---
+
+## Arquitetura
+
+**Tecnologias:** C# · .NET 10 · WPF · WinForms (somente `NotifyIcon`) · Win32/GDI · Windows Runtime (OCR)
+
+```mermaid
+flowchart LR
+    A[Ctrl+Shift+S / Bandeja / Botão] --> B[MainWindow.RequestCapture]
+    B --> C[Esconde a janela]
+    C --> D[Captura GDI de todos os monitores]
+    D --> E[CaptureOverlay<br/>seleção de área]
+    E --> F[Área de transferência]
+    F --> G[EditorWindow]
+    G --> H[Copiar / Salvar PNG / OCR]
+```
+
+Pontos principais:
+
+- **Fluxo de captura único** — todos os pontos de entrada (atalho, bandeja, botões e *Novo print*)
+  passam por `MainWindow.RequestCapture`, que decide no final se a janela principal deve reaparecer.
+  Assim ela nunca entra no print e continua escondida quando a captura vem da bandeja.
+- **Editor não destrutivo** — a imagem original nunca é alterada. As anotações ficam numa camada
+  separada; o recorte só muda a área visível. A imagem final é montada na hora de copiar/salvar,
+  sempre em tamanho real (independente do zoom).
+- **OCR com privacidade** — o reconhecimento usa a captura original (sem setas e textos do editor),
+  mas com as áreas ocultadas e mascaradas cobertas.
+
+---
+
+## Limitações conhecidas
+
+- **Monitores com escalas diferentes** (ex.: notebook em 150% + monitor externo em 100%) podem
+  causar desalinhamento na seleção de área.
+- **Instância única** ainda não é garantida: abrir o app com ele já rodando cria uma segunda cópia.
+- O **recorte** não é desfeito pelo *Desfazer* comum — use o botão *Desfazer recorte*.
+- O editor ainda não tem atalhos como `Ctrl + Z`, `Ctrl + C` e `Ctrl + S`.
+- O atalho global é fixo (`Ctrl + Shift + S`).
+- O instalador não é assinado digitalmente (aviso do SmartScreen).
+
+---
+
+## Roadmap
+
+- [ ] Instância única (reabrir traz a janela existente)
+- [ ] Atalhos de teclado no editor
+- [ ] Suporte a monitores com escalas diferentes (DPI por monitor)
+- [ ] Capturar uma janela específica
+- [ ] Histórico de capturas recentes
+- [ ] Captura com atraso (3, 5 ou 10 segundos)
+- [ ] Atalho global configurável
+- [ ] Opção *Abrir editor após capturar* e *Marca d'água* (já previstas nas configurações)
+- [ ] Mascaramento automático de CPF, e-mail e telefone via OCR
+- [ ] Lembrar preferências do editor (cor, espessura, nível de mascaramento)
