@@ -1,6 +1,7 @@
 ﻿using CapturaTela.Services;
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,12 +13,19 @@ namespace CapturaTela
     {
         private GlobalHotkeyService? _globalHotkeyService;
         private TrayIconService? _trayIconService;
+        private UpdateService? _updateService;
         private MainWindow? _mainWindow;
 
         private bool _updatingHotkeyToggle;
         private bool _updatingStartupToggle;
         private bool _isExiting;
         private bool _trayNotificationShown;
+
+        // O que acontece ao clicar no balão da bandeja
+        private Action? _balloonAction;
+
+        // Evita repetir o aviso da mesma versão
+        private string? _notifiedUpdateVersion;
 
         private enum HotkeyStatus
         {
@@ -58,6 +66,7 @@ namespace CapturaTela
             InitializeGlobalHotkey();
             InitializeTrayIcon();
             InitializeStartupSetting();
+            InitializeUpdates();
 
             if (!startMinimized)
             {
@@ -225,6 +234,32 @@ namespace CapturaTela
 
             _trayIconService.ExitRequested +=
                 ExitApplication;
+
+            _trayIconService.UpdateRequested +=
+                () => InstallUpdateAndRestart();
+
+            _trayIconService.BalloonClicked +=
+                () =>
+                {
+                    Action? action = _balloonAction;
+                    _balloonAction = null;
+                    action?.Invoke();
+                };
+        }
+
+
+        private void ShowTrayNotification(
+            string title,
+            string message,
+            Action? onClick = null)
+        {
+            _balloonAction =
+                onClick;
+
+            _trayIconService?.ShowNotification(
+                title,
+                message
+            );
         }
 
         private void MainWindow_Closing(
@@ -242,9 +277,10 @@ namespace CapturaTela
             {
                 _trayNotificationShown = true;
 
-                _trayIconService?.ShowNotification(
+                ShowTrayNotification(
                     "CapturaTela continua ativo",
-                    "Use Ctrl + Shift + S para capturar ou abra pelo ícone perto do relógio."
+                    "Use Ctrl + Shift + S para capturar ou abra pelo ícone perto do relógio.",
+                    ShowMainWindow
                 );
             }
         }
@@ -293,14 +329,262 @@ namespace CapturaTela
                 {
                     _isExiting = true;
 
+                    // Atualização baixada: instala agora, sem reabrir
+                    _updateService?.Install(relaunch: false);
+
                     _globalHotkeyService?.Dispose();
                     _trayIconService?.Dispose();
+                    _updateService?.Dispose();
 
                     _mainWindow.Close();
 
                     Shutdown();
                 });
         }
+
+        // =========================================================
+        // ATUALIZAÇÕES (GitHub Releases)
+        // =========================================================
+
+        private void InitializeUpdates()
+        {
+            if (_mainWindow == null)
+                return;
+
+            string version =
+                UpdateService.CurrentVersionText;
+
+            _mainWindow.SidebarVersionText.Text =
+                $"Versão {version}";
+
+            _mainWindow.CurrentVersionText.Text =
+                $"Versão instalada: {version}";
+
+            _mainWindow.CheckUpdatesButton.Click +=
+                async (_, _) =>
+                {
+                    if (_updateService != null)
+                        await _updateService.CheckAsync(true);
+                };
+
+            _mainWindow.InstallUpdateButton.Click +=
+                (_, _) => InstallUpdateAndRestart();
+
+            _mainWindow.OpenReleasesButton.Click +=
+                (_, _) => OpenReleasesPage();
+
+
+            ReportLastUpdateAttempt();
+
+
+            _updateService =
+                new UpdateService();
+
+            _updateService.StatusChanged +=
+                OnUpdateStatusChanged;
+
+            _updateService.Start();
+        }
+
+
+        private void ReportLastUpdateAttempt()
+        {
+            var (result, version, smartAppControl) =
+                UpdateService.CheckLastAttempt();
+
+            switch (result)
+            {
+                case UpdateAttemptResult.Updated:
+
+                    ShowTrayNotification(
+                        "CapturaTela atualizado",
+                        $"Agora você está na versão {version}.",
+                        ShowMainWindow
+                    );
+
+                    break;
+
+
+                case UpdateAttemptResult.Blocked:
+
+                    string reason =
+                        smartAppControl
+                            ? "O Controle Inteligente de Aplicativos do Windows " +
+                              "provavelmente bloqueou o instalador, porque ele ainda " +
+                              "não tem assinatura digital.\n\n"
+                            : "O instalador pode ter sido bloqueado pelo Windows " +
+                              "ou pelo antivírus.\n\n";
+
+                    MessageBoxResult answer =
+                        MessageBox.Show(
+                            $"A atualização para a versão {version} não foi instalada.\n\n" +
+                            reason +
+                            "Deseja abrir a página de versões para baixar e instalar manualmente?",
+                            "CapturaTela - Atualização",
+                            MessageBoxButton.YesNo,
+                            MessageBoxImage.Warning
+                        );
+
+                    if (answer == MessageBoxResult.Yes)
+                        OpenReleasesPage();
+
+                    break;
+            }
+        }
+
+
+        private void OnUpdateStatusChanged(
+            UpdateStatus status)
+        {
+            if (_mainWindow == null)
+                return;
+
+            string text;
+            string color;
+
+            switch (status.State)
+            {
+                case UpdateState.Checking:
+                    text = "Verificando atualizações...";
+                    color = "#64748B";
+                    break;
+
+                case UpdateState.UpToDate:
+                    text = status.Message ?? "Você está usando a versão mais recente";
+                    color = "#15803D";
+                    break;
+
+                case UpdateState.Downloading:
+                    text = $"Baixando a versão {status.Version}... {status.Percent}%";
+                    color = "#2563EB";
+                    break;
+
+                case UpdateState.Ready:
+                    text = $"Versão {status.Version} pronta para instalar";
+                    color = "#15803D";
+                    break;
+
+                case UpdateState.AvailableManual:
+                    text = $"Versão {status.Version} disponível. Baixe pela página de versões.";
+                    color = "#2563EB";
+                    break;
+
+                case UpdateState.Error:
+                    text = $"Não foi possível verificar: {status.Message}";
+                    color = "#B45309";
+                    break;
+
+                default:
+                    text = "Ainda não verificado";
+                    color = "#64748B";
+                    break;
+            }
+
+            _mainWindow.UpdateStatusText.Text =
+                text;
+
+            _mainWindow.UpdateStatusText.Foreground =
+                CreateBrush(color);
+
+            bool ready =
+                status.State == UpdateState.Ready;
+
+            _mainWindow.InstallUpdateButton.Visibility =
+                ready
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+            _mainWindow.CheckUpdatesButton.IsEnabled =
+                status.State is not (UpdateState.Checking or UpdateState.Downloading);
+
+            _trayIconService?.SetUpdateReady(
+                ready ? status.Version : null);
+
+
+            // Avisa na bandeja uma vez por versão
+            if (
+                status.State is UpdateState.Ready or UpdateState.AvailableManual &&
+                status.Version != _notifiedUpdateVersion
+            )
+            {
+                _notifiedUpdateVersion =
+                    status.Version;
+
+                if (ready)
+                {
+                    ShowTrayNotification(
+                        $"Atualização {status.Version} pronta",
+                        "Clique aqui para reiniciar e atualizar. Ela também será instalada ao sair do CapturaTela.",
+                        () => InstallUpdateAndRestart()
+                    );
+                }
+                else
+                {
+                    ShowTrayNotification(
+                        $"Nova versão {status.Version} disponível",
+                        "Clique aqui para abrir a página de download.",
+                        OpenReleasesPage
+                    );
+                }
+            }
+        }
+
+
+        private void InstallUpdateAndRestart()
+        {
+            if (_mainWindow == null || _updateService == null)
+                return;
+
+            _mainWindow.Dispatcher.Invoke(
+                () =>
+                {
+                    // Uma captura ou edição em andamento seria perdida
+                    if (Windows.OfType<EditorWindow>().Any() ||
+                        Windows.OfType<CaptureOverlay>().Any())
+                    {
+                        MessageBoxResult answer =
+                            MessageBox.Show(
+                                "Há uma captura aberta no editor. Ela será fechada sem salvar.\n\n" +
+                                "Deseja reiniciar e atualizar agora?",
+                                "CapturaTela - Atualização",
+                                MessageBoxButton.YesNo,
+                                MessageBoxImage.Question
+                            );
+
+                        if (answer != MessageBoxResult.Yes)
+                            return;
+                    }
+
+                    if (!_updateService.Install(relaunch: true))
+                        return;
+
+                    // O instalador já foi iniciado: não instalar de novo ao sair
+                    UpdateService service = _updateService;
+                    _updateService = null;
+                    service.Dispose();
+
+                    ExitApplication();
+                });
+        }
+
+
+        private static void OpenReleasesPage()
+        {
+            try
+            {
+                Process.Start(
+                    new ProcessStartInfo
+                    {
+                        FileName = UpdateService.ReleasesPage,
+                        UseShellExecute = true
+                    });
+            }
+            catch
+            {
+                // sem navegador padrão configurado
+            }
+        }
+
 
         // =========================================================
         // ATALHO GLOBAL
@@ -582,6 +866,9 @@ namespace CapturaTela
                 .Dispose();
 
             _trayIconService?
+                .Dispose();
+
+            _updateService?
                 .Dispose();
 
             base.OnExit(e);

@@ -11,6 +11,8 @@ namespace CapturaTela.Services
 
         private readonly Forms.ContextMenuStrip _contextMenu;
 
+        private readonly Forms.ToolStripMenuItem _updateItem;
+
 
         // =========================================================
         // EVENTOS
@@ -21,6 +23,11 @@ namespace CapturaTela.Services
         public event Action? OpenRequested;
 
         public event Action? ExitRequested;
+
+        public event Action? UpdateRequested;
+
+        // Clique no balão de notificação
+        public event Action? BalloonClicked;
 
 
         // =========================================================
@@ -66,6 +73,29 @@ namespace CapturaTela.Services
 
 
             // -----------------------------------------------------
+            // ATUALIZAÇÃO (aparece quando há versão pronta)
+            // -----------------------------------------------------
+
+            _updateItem =
+                new Forms.ToolStripMenuItem(
+                    "Reiniciar e atualizar"
+                )
+                {
+                    Visible = false,
+                    Font = new Drawing.Font(
+                        Forms.Control.DefaultFont,
+                        Drawing.FontStyle.Bold
+                    )
+                };
+
+            _updateItem.Click +=
+                (_, _) =>
+                {
+                    UpdateRequested?.Invoke();
+                };
+
+
+            // -----------------------------------------------------
             // SEPARADOR
             // -----------------------------------------------------
 
@@ -99,6 +129,10 @@ namespace CapturaTela.Services
 
             _contextMenu.Items.Add(
                 openItem
+            );
+
+            _contextMenu.Items.Add(
+                _updateItem
             );
 
             _contextMenu.Items.Add(
@@ -139,6 +173,12 @@ namespace CapturaTela.Services
                 (_, _) =>
                 {
                     OpenRequested?.Invoke();
+                };
+
+            _notifyIcon.BalloonTipClicked +=
+                (_, _) =>
+                {
+                    BalloonClicked?.Invoke();
                 };
         }
 
@@ -205,6 +245,32 @@ namespace CapturaTela.Services
 
 
         // =========================================================
+        // ATUALIZAÇÃO
+        // =========================================================
+
+        /// <summary>
+        /// Mostra "Reiniciar e atualizar (x.y.z)" no menu, ou esconde
+        /// quando version é null.
+        /// </summary>
+        public void SetUpdateReady(
+            string? version)
+        {
+            _updateItem.Visible =
+                version != null;
+
+            _updateItem.Text =
+                version != null
+                    ? $"Reiniciar e atualizar ({version})"
+                    : "Reiniciar e atualizar";
+
+            _notifyIcon.Text =
+                version != null
+                    ? $"CapturaTela • atualização {version} pronta"
+                    : "CapturaTela";
+        }
+
+
+        // =========================================================
         // FINALIZAÇÃO
         // =========================================================
 
@@ -216,6 +282,8 @@ namespace CapturaTela.Services
             _notifyIcon.Icon?.Dispose();
 
             _notifyIcon.Dispose();
+
+            _updateItem.Font?.Dispose();
 
             _contextMenu.Dispose();
         }

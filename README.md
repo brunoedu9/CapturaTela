@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 <img src="CapturaTela/Assets/logo.png" alt="CapturaTela" width="120"/>
 
@@ -59,6 +59,7 @@ para a área de transferência e aberta no editor.
 | **Bandeja do Windows** | Fechar a janela mantém o app ativo; menu com *Nova captura*, *Abrir* e *Sair* |
 | **Iniciar com o Windows** | Opcional; inicia direto na bandeja, sem abrir janela |
 | **Cópia automática** | Toda captura vai para a área de transferência na hora |
+| **Atualização automática** | Procura novas versões no GitHub, baixa em segundo plano e instala ao reiniciar |
 
 ### Editor
 
@@ -180,11 +181,29 @@ Resultado: `artifacts/installer/CapturaTela-Setup-<versão>.exe`
 
 ### Publicar uma nova versão
 
-1. Aumente `<Version>` em [`CapturaTela/CapturaTela.csproj`](CapturaTela/CapturaTela.csproj).
+1. Aumente `<Version>` em [`CapturaTela/CapturaTela.csproj`](CapturaTela/CapturaTela.csproj) (ex.: `1.1.0`).
 2. Rode o `build-installer.ps1` novamente.
+3. Em **[brunoedu9/capturatela-releases](https://github.com/brunoedu9/capturatela-releases)**
+   (repositório **público**, só para os instaladores), crie uma release com a tag `v1.1.0`
+   e anexe o `CapturaTela-Setup-1.1.0.exe`.
+
+Pronto: os apps instalados encontram a versão nova sozinhos.
 
 Instalar a nova versão por cima **atualiza** a anterior (o `AppId` do instalador é fixo —
 não o altere). O instalador fecha o CapturaTela automaticamente, mesmo que esteja na bandeja.
+
+### Como funciona a atualização automática
+
+- Ao abrir e a cada 6 horas, o app consulta a última release de `capturatela-releases`.
+- Havendo versão nova, baixa o instalador em segundo plano e confere o **SHA-256** informado pelo GitHub.
+- Avisa na bandeja e em *Configurações → Atualizações*. A instalação é silenciosa: ao clicar em
+  **Reiniciar e atualizar** (ou ao sair do app), o instalador roda e o app volta já atualizado.
+- Se o app abrir de novo na versão antiga, ele avisa que a instalação foi bloqueada
+  (no Windows 11, normalmente pelo *Controle Inteligente de Aplicativos*).
+- Fora do instalador (Visual Studio, pasta publicada) o app só avisa e abre a página de download.
+- Registro para diagnóstico: `%LOCALAPPDATA%\CapturaTela\logs\atualizacao.log`.
+- Para testar com outro servidor, defina `CAPTURATELA_UPDATE_URL` com uma URL que devolva
+  o mesmo JSON da API `releases/latest` do GitHub.
 
 ---
 
@@ -208,6 +227,7 @@ CapturaTela/
     │   ├── TrayIconService.cs     Ícone e menu da bandeja
     │   ├── StartupService.cs      Iniciar com o Windows (registro HKCU\…\Run)
     │   ├── OcrService.cs          OCR nativo do Windows
+    │   ├── UpdateService.cs       Atualização automática (GitHub Releases)
     │   └── DarkTitleBar.cs        Barra de título escura (DWM)
     ├── Themes/
     │   └── DarkControls.xaml      ComboBox e barras de rolagem no tema escuro

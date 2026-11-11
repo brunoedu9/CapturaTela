@@ -279,6 +279,102 @@
 
 
         <!-- ===================================================== -->
+        <!-- BOTÕES DAS CONFIGURAÇÕES                              -->
+        <!-- ===================================================== -->
+
+        <Style x:Key="SettingsButton"
+               TargetType="Button">
+
+            <Setter Property="Foreground"
+                    Value="#334155"/>
+
+            <Setter Property="Background"
+                    Value="White"/>
+
+            <Setter Property="BorderBrush"
+                    Value="#CBD5E1"/>
+
+            <Setter Property="FontSize"
+                    Value="12"/>
+
+            <Setter Property="FontWeight"
+                    Value="SemiBold"/>
+
+            <Setter Property="Padding"
+                    Value="14,8"/>
+
+            <Setter Property="Margin"
+                    Value="8,0,0,0"/>
+
+            <Setter Property="Cursor"
+                    Value="Hand"/>
+
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+
+                        <Border x:Name="ButtonBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+
+                            <ContentPresenter
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"/>
+
+                        </Border>
+
+                        <ControlTemplate.Triggers>
+
+                            <Trigger Property="IsMouseOver"
+                                     Value="True">
+                                <Setter TargetName="ButtonBorder"
+                                        Property="Opacity"
+                                        Value="0.85"/>
+                            </Trigger>
+
+                            <Trigger Property="IsPressed"
+                                     Value="True">
+                                <Setter TargetName="ButtonBorder"
+                                        Property="Opacity"
+                                        Value="0.7"/>
+                            </Trigger>
+
+                            <Trigger Property="IsEnabled"
+                                     Value="False">
+                                <Setter TargetName="ButtonBorder"
+                                        Property="Opacity"
+                                        Value="0.5"/>
+                            </Trigger>
+
+                        </ControlTemplate.Triggers>
+
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+
+        </Style>
+
+
+        <Style x:Key="SettingsPrimaryButton"
+               TargetType="Button"
+               BasedOn="{StaticResource SettingsButton}">
+
+            <Setter Property="Foreground"
+                    Value="White"/>
+
+            <Setter Property="Background"
+                    Value="#2563EB"/>
+
+            <Setter Property="BorderBrush"
+                    Value="#2563EB"/>
+
+        </Style>
+
+
+        <!-- ===================================================== -->
         <!-- BADGE "EM BREVE"                                      -->
         <!-- ===================================================== -->
 
@@ -540,7 +636,8 @@
                                FontWeight="SemiBold"
                                Foreground="#475569"/>
 
-                    <TextBlock Text="Versão 1.0.0"
+                    <TextBlock x:Name="SidebarVersionText"
+                               Text="Versão 1.0.0"
                                FontSize="10"
                                Foreground="#94A3B8"
                                Margin="0,3,0,0"/>
@@ -981,6 +1078,83 @@
                                        FontSize="11"
                                        Foreground="#64748B"
                                        Margin="0,18,0,0"/>
+
+                        </StackPanel>
+
+                    </Border>
+
+
+                    <!-- ================================================= -->
+                    <!-- ATUALIZAÇÕES                                      -->
+                    <!-- ================================================= -->
+
+                    <Border Style="{StaticResource SettingsCard}"
+                            Margin="0,0,0,16">
+
+                        <StackPanel>
+
+                            <TextBlock Text="Atualizações"
+                                       FontSize="15"
+                                       FontWeight="SemiBold"
+                                       Foreground="#0F172A"/>
+
+                            <TextBlock Text="O CapturaTela procura novas versões no GitHub ao abrir e a cada 6 horas."
+                                       FontSize="12"
+                                       Foreground="#64748B"
+                                       TextWrapping="Wrap"
+                                       Margin="0,4,0,22"/>
+
+
+                            <Grid>
+
+                                <Grid.ColumnDefinitions>
+
+                                    <ColumnDefinition Width="*"/>
+
+                                    <ColumnDefinition Width="Auto"/>
+
+                                </Grid.ColumnDefinitions>
+
+
+                                <StackPanel VerticalAlignment="Center">
+
+                                    <TextBlock x:Name="CurrentVersionText"
+                                               Text="Versão instalada: 1.0.0"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Foreground="#334155"/>
+
+                                    <TextBlock x:Name="UpdateStatusText"
+                                               Text="Ainda não verificado"
+                                               FontSize="11"
+                                               Foreground="#64748B"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,12,0"/>
+
+                                </StackPanel>
+
+
+                                <StackPanel Grid.Column="1"
+                                            Orientation="Horizontal"
+                                            VerticalAlignment="Center">
+
+                                    <Button x:Name="OpenReleasesButton"
+                                            Content="Ver versões"
+                                            ToolTip="Abrir a página de versões no GitHub"
+                                            Style="{StaticResource SettingsButton}"/>
+
+                                    <Button x:Name="CheckUpdatesButton"
+                                            Content="Verificar agora"
+                                            Style="{StaticResource SettingsButton}"/>
+
+                                    <Button x:Name="InstallUpdateButton"
+                                            Content="Reiniciar e atualizar"
+                                            Visibility="Collapsed"
+                                            Style="{StaticResource SettingsPrimaryButton}"/>
+
+                                </StackPanel>
+
+                            </Grid>
 
                         </StackPanel>
 

@@ -82,11 +82,17 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 ; Mesmo formato que o app grava em "Iniciar com o Windows"
 ; (Services\StartupService.cs), então o botão do app e o
 ; instalador continuam combinando.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"" --minimized"; Tasks: startup; Flags: uninsdeletevalue
+; Nas atualizações automáticas (modo silencioso) não mexe nessa
+; opção: vale o que o usuário escolheu no app.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"" --minimized"; Tasks: startup; Flags: uninsdeletevalue; Check: not WizardSilent
 
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+
+; Atualização automática (silenciosa): reabre o app, a não ser que
+; ela tenha sido feita ao sair do app (/relaunch=0).
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: ShouldRelaunch
 
 
 [Code]
@@ -99,6 +105,12 @@ var
 begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '',
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+// Usado pela atualização automática (Services\UpdateService.cs)
+function ShouldRelaunch(): Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:relaunch|1}') <> '0');
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
