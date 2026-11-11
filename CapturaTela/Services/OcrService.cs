@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -24,6 +25,13 @@ namespace CapturaTela.Services
     /// (Windows.Media.Ocr). Não depende de bibliotecas externas
     /// nem de internet: usa os pacotes de idioma instalados.
     /// </summary>
+    /// <summary>Palavra reconhecida e sua posição (pixels da imagem original).</summary>
+    public sealed record OcrWordInfo(string Text, System.Windows.Rect Bounds);
+
+    /// <summary>Linha reconhecida, com as palavras na ordem.</summary>
+    public sealed record OcrLineInfo(IReadOnlyList<OcrWordInfo> Words);
+
+
     public static class OcrService
     {
         /*
@@ -43,6 +51,44 @@ namespace CapturaTela.Services
         public static async Task<string> ExtractTextAsync(
             BitmapSource image)
         {
+            var (result, _) =
+                await RecognizeAsync(image);
+
+            return string.Join(
+                Environment.NewLine,
+                result.Lines.Select(line => line.Text)
+            ).Trim();
+        }
+
+
+        /// <summary>
+        /// Reconhece o texto e devolve cada palavra com a posição,
+        /// já nas coordenadas da imagem recebida.
+        /// </summary>
+        public static async Task<List<OcrLineInfo>> RecognizeWordsAsync(
+            BitmapSource image)
+        {
+            var (result, scale) =
+                await RecognizeAsync(image);
+
+            return result.Lines
+                .Select(line => new OcrLineInfo(
+                    line.Words
+                        .Select(word => new OcrWordInfo(
+                            word.Text,
+                            new System.Windows.Rect(
+                                word.BoundingRect.X / scale,
+                                word.BoundingRect.Y / scale,
+                                word.BoundingRect.Width / scale,
+                                word.BoundingRect.Height / scale)))
+                        .ToList()))
+                .ToList();
+        }
+
+
+        private static async Task<(OcrResult Result, double Scale)> RecognizeAsync(
+            BitmapSource image)
+        {
             ArgumentNullException.ThrowIfNull(image);
 
             OcrEngine engine =
@@ -53,8 +99,11 @@ namespace CapturaTela.Services
                     "Configurações > Hora e idioma > Idioma e região."
                 );
 
+            double scale =
+                CalculateScale(image);
+
             BitmapSource prepared =
-                PrepareImage(image);
+                Scale(image, scale);
 
             byte[] png =
                 EncodePng(prepared);
@@ -77,10 +126,7 @@ namespace CapturaTela.Services
             OcrResult result =
                 await engine.RecognizeAsync(bitmap);
 
-            return string.Join(
-                Environment.NewLine,
-                result.Lines.Select(line => line.Text)
-            ).Trim();
+            return (result, scale);
         }
 
 
@@ -115,7 +161,7 @@ namespace CapturaTela.Services
         // PREPARA A IMAGEM
         // =====================================================
 
-        private static BitmapSource PrepareImage(
+        private static double CalculateScale(
             BitmapSource image)
         {
             int largestSide =
@@ -141,9 +187,14 @@ namespace CapturaTela.Services
                 (double)OcrEngine.MaxImageDimension /
                 largestSide;
 
-            scale =
-                Math.Min(scale, maxScale);
+            return Math.Min(scale, maxScale);
+        }
 
+
+        private static BitmapSource Scale(
+            BitmapSource image,
+            double scale)
+        {
             if (Math.Abs(scale - 1.0) < 0.001)
                 return image;
 

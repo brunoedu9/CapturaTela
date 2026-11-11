@@ -3,6 +3,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -26,6 +27,33 @@ namespace CapturaTela
 
         // Evita repetir o aviso da mesma versão
         private string? _notifiedUpdateVersion;
+
+        // =========================================================
+        // INSTÂNCIA ÚNICA
+        // =========================================================
+        //
+        // O mutex garante uma única cópia por usuário. Se o app for
+        // aberto de novo (Menu Iniciar, atalho, .exe), a cópia nova
+        // só sinaliza o evento e fecha; a cópia que já está rodando
+        // traz a janela principal para a frente.
+
+        private const string InstanceId =
+            "CapturaTela-5B1E9C42-SingleInstance";
+
+        private Mutex? _instanceMutex;
+
+        private bool _ownsInstanceMutex;
+
+        private EventWaitHandle? _activateEvent;
+
+
+        private const int HotkeyArea = 0x4354;
+
+        private const int HotkeyText = 0x4355;
+
+        // Atalho de texto indisponível (em uso por outro programa)
+        private bool _textHotkeyFailed;
+
 
         private enum HotkeyStatus
         {
@@ -54,6 +82,14 @@ namespace CapturaTela
             ShutdownMode =
                 ShutdownMode.OnExplicitShutdown;
 
+
+            if (!AcquireSingleInstance(startMinimized))
+            {
+                // Já existe uma cópia rodando: ela foi avisada
+                Shutdown();
+                return;
+            }
+
             _mainWindow =
                 new MainWindow();
 
@@ -75,12 +111,136 @@ namespace CapturaTela
         }
 
         // =========================================================
+        // INSTÂNCIA ÚNICA
+        // =========================================================
+
+        private bool AcquireSingleInstance(
+            bool startMinimized)
+        {
+            try
+            {
+                _instanceMutex =
+                    new Mutex(
+                        true,
+                        $@"Local\{InstanceId}-Mutex",
+                        out bool createdNew
+                    );
+
+                if (!createdNew)
+                {
+                    // Aberto de novo pelo usuário: traz a janela da
+                    // cópia existente. Iniciado com o Windows
+                    // (--minimized): só fecha em silêncio.
+                    if (!startMinimized)
+                    {
+                        try
+                        {
+                            using EventWaitHandle existing =
+                                EventWaitHandle.OpenExisting(
+                                    $@"Local\{InstanceId}-Activate"
+                                );
+
+                            existing.Set();
+                        }
+                        catch
+                        {
+                            // A outra cópia está terminando de abrir
+                        }
+                    }
+
+                    _instanceMutex.Dispose();
+                    _instanceMutex = null;
+
+                    return false;
+                }
+
+                _ownsInstanceMutex = true;
+            }
+            catch (AbandonedMutexException)
+            {
+                // A cópia anterior foi encerrada à força: o mutex
+                // passa a ser nosso normalmente
+                _ownsInstanceMutex = true;
+            }
+
+            _activateEvent =
+                new EventWaitHandle(
+                    false,
+                    EventResetMode.AutoReset,
+                    $@"Local\{InstanceId}-Activate"
+                );
+
+            Thread listener =
+                new Thread(
+                    () =>
+                    {
+                        try
+                        {
+                            while (_activateEvent.WaitOne())
+                            {
+                                if (_isExiting)
+                                    break;
+
+                                Dispatcher.BeginInvoke(
+                                    new Action(ShowMainWindow)
+                                );
+                            }
+                        }
+                        catch
+                        {
+                            // Evento descartado ao fechar o app
+                        }
+                    })
+                {
+                    IsBackground = true,
+                    Name = "CapturaTela - instância única"
+                };
+
+            listener.Start();
+
+            return true;
+        }
+
+
+        private void ReleaseSingleInstance()
+        {
+            try
+            {
+                if (_ownsInstanceMutex)
+                    _instanceMutex?.ReleaseMutex();
+            }
+            catch
+            {
+                // Já liberado
+            }
+
+            _ownsInstanceMutex = false;
+
+            _instanceMutex?.Dispose();
+            _instanceMutex = null;
+
+            _activateEvent?.Dispose();
+            _activateEvent = null;
+        }
+
+
+        // =========================================================
         // CHAMADA PÚBLICA DE NOVA CAPTURA
         // =========================================================
 
         public void RequestAreaCapture()
         {
-            ExecuteAreaCapture();
+            ExecuteCapture(CapturaTela.MainWindow.CaptureMode.Area);
+        }
+
+
+        /// <summary>Aviso no balão da bandeja (clique opcional).</summary>
+        public void Notify(
+            string title,
+            string message,
+            Action? onClick = null)
+        {
+            ShowTrayNotification(title, message, onClick);
         }
 
         // =========================================================
@@ -230,7 +390,13 @@ namespace CapturaTela
                 ShowMainWindow;
 
             _trayIconService.CaptureRequested +=
-                ExecuteAreaCapture;
+                () => ExecuteCapture(CapturaTela.MainWindow.CaptureMode.Area);
+
+            _trayIconService.TextCaptureRequested +=
+                () => ExecuteCapture(CapturaTela.MainWindow.CaptureMode.Text);
+
+            _trayIconService.RepeatCaptureRequested +=
+                () => ExecuteCapture(CapturaTela.MainWindow.CaptureMode.RepeatLast);
 
             _trayIconService.ExitRequested +=
                 ExitApplication;
@@ -596,28 +762,27 @@ namespace CapturaTela
                 return;
 
             _globalHotkeyService =
-                new GlobalHotkeyService(
-                    _mainWindow,
-                    ExecuteAreaCapture
-                );
+                new GlobalHotkeyService(_mainWindow);
+
+            _globalHotkeyService.Define(
+                HotkeyArea,
+                System.Windows.Input.Key.S,
+                () => ExecuteCapture(CapturaTela.MainWindow.CaptureMode.Area));
+
+            _globalHotkeyService.Define(
+                HotkeyText,
+                System.Windows.Input.Key.X,
+                () => ExecuteCapture(CapturaTela.MainWindow.CaptureMode.Text));
 
             bool registered =
-                _globalHotkeyService.Register();
+                RegisterHotkeys();
 
-            if (registered)
-            {
-                SetHotkeyToggleValue(true);
+            SetHotkeyToggleValue(registered);
 
-                UpdateHotkeyStatus(
-                    HotkeyStatus.Active);
-            }
-            else
-            {
-                SetHotkeyToggleValue(false);
-
-                UpdateHotkeyStatus(
-                    HotkeyStatus.Error);
-            }
+            UpdateHotkeyStatus(
+                registered
+                    ? HotkeyStatus.Active
+                    : HotkeyStatus.Error);
 
             _mainWindow
                 .GlobalHotkeyToggle
@@ -630,6 +795,21 @@ namespace CapturaTela
                 GlobalHotkeyToggle_Unchecked;
         }
 
+
+        /// <summary>Registra os atalhos. Retorna se o principal (Ctrl+Shift+S) funcionou.</summary>
+        private bool RegisterHotkeys()
+        {
+            if (_globalHotkeyService == null)
+                return false;
+
+            _globalHotkeyService.RegisterAll();
+
+            _textHotkeyFailed =
+                !_globalHotkeyService.IsRegistered(HotkeyText);
+
+            return _globalHotkeyService.IsRegistered(HotkeyArea);
+        }
+
         private void GlobalHotkeyToggle_Checked(
             object sender,
             RoutedEventArgs e)
@@ -637,19 +817,15 @@ namespace CapturaTela
             if (_updatingHotkeyToggle)
                 return;
 
-            if (_globalHotkeyService == null)
-                return;
-
-            bool registered =
-                _globalHotkeyService.Register();
-
-            if (registered)
+            if (RegisterHotkeys())
             {
                 UpdateHotkeyStatus(
                     HotkeyStatus.Active);
             }
             else
             {
+                _globalHotkeyService?.UnregisterAll();
+
                 SetHotkeyToggleValue(false);
 
                 UpdateHotkeyStatus(
@@ -665,7 +841,7 @@ namespace CapturaTela
                 return;
 
             _globalHotkeyService?
-                .Unregister();
+                .UnregisterAll();
 
             UpdateHotkeyStatus(
                 HotkeyStatus.Disabled);
@@ -689,7 +865,8 @@ namespace CapturaTela
         // EXECUTAR NOVA CAPTURA
         // =========================================================
 
-        private void ExecuteAreaCapture()
+        private void ExecuteCapture(
+            CapturaTela.MainWindow.CaptureMode mode)
         {
             MainWindow? mainWindow = _mainWindow;
 
@@ -711,11 +888,7 @@ namespace CapturaTela
                     () =>
                     {
                         if (!_isExiting)
-                        {
-                            mainWindow.RequestCapture(
-                                CapturaTela.MainWindow.CaptureMode.Area
-                            );
-                        }
+                            mainWindow.RequestCapture(mode);
                     }
                 )
             );
@@ -764,7 +937,9 @@ namespace CapturaTela
                     _mainWindow
                         .HotkeyStatusText
                         .Text =
-                        "Atalho registrado • Ctrl + Shift + S";
+                        _textHotkeyFailed
+                            ? "Ctrl + Shift + S registrado • Ctrl + Shift + X (texto) está em uso por outro programa"
+                            : "Atalhos registrados • Ctrl + Shift + S (área) e Ctrl + Shift + X (texto)";
 
                     _mainWindow
                         .HotkeyStatusText
@@ -870,6 +1045,8 @@ namespace CapturaTela
 
             _updateService?
                 .Dispose();
+
+            ReleaseSingleInstance();
 
             base.OnExit(e);
         }

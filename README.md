@@ -12,7 +12,7 @@ e extraia o texto da imagem — tudo localmente, sem internet.
 ![Windows](https://img.shields.io/badge/Windows-10%202004%2B%20%7C%2011-0078D4?logo=windows&logoColor=white)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
 ![WPF](https://img.shields.io/badge/UI-WPF-5C2D91)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.0-2563EB)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.1.0-2563EB)
 
 </div>
 
@@ -53,12 +53,20 @@ para a área de transferência e aberta no editor.
 
 | Recurso | Descrição |
 |---|---|
-| **Selecionar área** | Escurece a tela e mostra o tamanho da seleção em pixels enquanto você arrasta |
-| **Tela inteira** | Captura toda a área de trabalho, incluindo todos os monitores |
-| **Atalho global** | `Ctrl + Shift + S` funciona de qualquer programa, mesmo com o app minimizado |
-| **Bandeja do Windows** | Fechar a janela mantém o app ativo; menu com *Nova captura*, *Abrir* e *Sair* |
+| **Selecionar área** | Arraste para selecionar; depois **ajuste pelas alças**, mova a área ou use as setas do teclado. Confirme com `Enter`, duplo clique ou *Capturar* |
+| **Lupa** | Mostra os pixels sob o cursor, a posição exata e a cor, para acertar bordas |
+| **Capturar janela** | Passe o mouse: a janela sob o cursor fica destacada; um clique captura só ela |
+| **Capturar texto** | `Ctrl + Shift + X`: selecione e o texto (OCR) vai direto para a área de transferência |
+| **Repetir última área** | Captura de novo a mesma região da tela (botão e menu da bandeja) |
+| **Tela inteira** | Captura todos os monitores de uma vez |
+| **Ações rápidas** | Opcional: em vez de abrir o editor, aparece um aviso com *Editar*, *Salvar*, *Copiar texto* e *Fixar* |
+| **Fixar na tela** | Deixa a imagem flutuando por cima das outras janelas (arraste, roda do mouse para zoom) |
+| **Salvar automaticamente** | Cada captura finalizada é salva numa pasta escolhida, em PNG ou JPG |
+| **Histórico** | As últimas 30 capturas ficam guardadas no computador, com miniaturas na janela principal |
+| **Bandeja do Windows** | Fechar a janela mantém o app ativo; menu com captura, texto, repetir, abrir e sair |
 | **Iniciar com o Windows** | Opcional; inicia direto na bandeja, sem abrir janela |
-| **Cópia automática** | Toda captura vai para a área de transferência na hora |
+| **Instância única** | Abrir o app de novo só traz a janela existente — nunca duas cópias |
+| **Vários monitores** | DPI por monitor: funciona certo mesmo com escalas diferentes (ex.: 150% e 100%) |
 | **Atualização automática** | Procura novas versões no GitHub, baixa em segundo plano e instala ao reiniciar |
 
 ### Editor
@@ -66,11 +74,12 @@ para a área de transferência e aberta no editor.
 | Grupo | Ferramentas |
 |---|---|
 | **Desenho** | Caneta, Marca-texto, Retângulo, Elipse, Seta, Texto e **Passos** (círculos numerados 1, 2, 3… automaticamente) |
-| **Privacidade** | **Ocultar** (tarja de cor sólida) e **Mascarar** (mosaico em 4 níveis: Leve, Médio, Forte e Máximo) |
+| **Privacidade** | **Ocultar** (tarja de cor sólida), **Mascarar** (mosaico em 4 níveis) e **Mascarar dados**: encontra CPF, CNPJ, e-mail, telefone e cartão no texto e aplica o mosaico sozinho |
 | **Imagem** | **Recortar** (não destrutivo, com *Desfazer recorte*) e **Zoom** (botões, `Ctrl + roda do mouse` e *Ajustar*) |
 | **Cor** | Paleta, seletor completo (HSV), código hex/RGB, cores recentes e **conta-gotas** com lupa pixel a pixel |
-| **Edição** | Desfazer, Refazer e Limpar |
-| **Exportar** | Copiar, Salvar PNG e Novo print |
+| **Edição** | Desfazer, Refazer e Limpar, com atalhos de teclado para tudo |
+| **Exportar** | Copiar, Fixar, Salvar (PNG ou JPG) e Novo print |
+| **Preferências** | Cor, espessura, nível do mosaico e última pasta usada ficam lembrados |
 
 ### OCR — Extrair texto
 
@@ -84,6 +93,9 @@ para a área de transferência e aberta no editor.
 - O mosaico é gerado a partir da média de cor de cada bloco e **substitui** os pixels
   originais na imagem exportada — não é um filtro reversível.
 - Nada é enviado para a internet: captura, edição e OCR acontecem no seu computador.
+- A cópia automática feita logo após a captura (ainda sem máscaras) **não entra no histórico
+  do `Win + V`**. Ao fechar o editor com alterações, ela é trocada pela versão editada.
+- *Mascarar dados* valida os dígitos de CPF, CNPJ e cartão para não esconder qualquer número.
 
 ---
 
@@ -108,25 +120,34 @@ A inicialização automática também é removida.
 ## Como usar
 
 1. Pressione **`Ctrl + Shift + S`** (ou clique em *Selecionar área*).
-2. Arraste sobre a região desejada. **`Esc`** cancela.
-3. A imagem já está copiada — cole onde quiser com `Ctrl + V`, ou edite no editor.
-4. No editor, use as ferramentas e finalize com **Copiar** ou **Salvar PNG**.
+2. Arraste sobre a região — ou clique numa janela para capturar só ela.
+3. Ajuste a seleção pelas alças, se precisar, e confirme com **`Enter`** ou duplo clique.
+4. A imagem já está copiada: cole com `Ctrl + V`, ou edite e finalize com **Copiar** ou **Salvar**.
 
 ### Atalhos
 
 | Onde | Atalho | Ação |
 |---|---|---|
 | Qualquer lugar | `Ctrl + Shift + S` | Nova captura de área |
-| Seleção de área | `Esc` | Cancelar |
-| Editor | `Ctrl + roda do mouse` | Zoom |
-| Editor (Recortar / Conta-gotas) | `Esc` | Cancelar a ferramenta |
-| Editor (Texto) | `Enter` / `Esc` | Confirmar / cancelar o texto |
+| Qualquer lugar | `Ctrl + Shift + X` | Capturar texto (OCR direto para a área de transferência) |
+| Seleção | `Enter` / duplo clique | Capturar a área |
+| Seleção | Setas / `Shift` + setas | Mover / redimensionar 1 pixel |
+| Seleção | `Esc` / botão direito | Cancelar / desfazer a seleção |
+| Editor | `Ctrl + Z` / `Ctrl + Y` | Desfazer / refazer |
+| Editor | `Ctrl + C` / `Ctrl + S` / `Ctrl + T` | Copiar / salvar / fixar na tela |
+| Editor | `Ctrl + roda`, `Ctrl + +` / `Ctrl + -` | Zoom |
+| Editor | `Ctrl + 0` / `Ctrl + 1` | Ajustar à janela / tamanho real |
+| Editor | `P` `H` `R` `E` `A` `T` `N` `O` `M` `X` | Caneta, Marca-texto, Retângulo, Elipse, Seta, Texto, Passos, Ocultar, Mascarar, Recortar |
+| Editor | `I` | Conta-gotas |
+| Imagem fixada | Duplo clique / `Esc` | Fechar |
 | Texto extraído | `Ctrl + Enter` | Copiar tudo e fechar |
 
 ### Dicas
 
 - **Passos:** depois de *Desfazer*, a numeração continua do número certo.
 - **Mascarar:** para dados sensíveis (CPF, senhas, cartões) prefira o nível **Médio** ou mais forte.
+- **Mascarar dados:** confira o resultado — o OCR pode não reconhecer textos muito pequenos ou estilizados.
+  Use *Desfazer* para remover uma máscara.
 - **Recortar:** copiar, salvar e OCR usam apenas a área recortada; as anotações fora dela são mantidas
   e voltam a aparecer em *Desfazer recorte*.
 
@@ -217,16 +238,25 @@ CapturaTela/
 │   └── CapturaTela.iss            Script do instalador (Inno Setup)
 ├── docs/images/                   Imagens deste README
 └── CapturaTela/
-    ├── App.xaml(.cs)              Inicialização, bandeja, atalho global e ciclo de vida
-    ├── MainWindow.xaml(.cs)       Janela principal e fluxo de captura
-    ├── CaptureOverlay.xaml(.cs)   Tela de seleção de área
+    ├── App.xaml(.cs)              Inicialização, instância única, bandeja, atalhos e atualizações
+    ├── MainWindow.xaml(.cs)       Janela principal, fluxo de captura e histórico
+    ├── CaptureOverlay.xaml(.cs)   Seleção de área (alças, lupa, destaque de janela)
     ├── EditorWindow.xaml(.cs)     Editor de imagem
+    ├── QuickActionsWindow.xaml    Aviso de ações rápidas após a captura
+    ├── PinWindow.xaml(.cs)        Imagem fixada na tela
     ├── OcrResultWindow.xaml(.cs)  Janela do texto extraído
+    ├── app.manifest               DPI por monitor (Per-Monitor V2)
     ├── Services/
-    │   ├── GlobalHotkeyService.cs Registro do Ctrl + Shift + S (RegisterHotKey)
+    │   ├── ScreenCapture.cs       Captura GDI de todos os monitores
+    │   ├── WindowFinder.cs        Janelas e monitores sob o cursor
+    │   ├── ClipboardHelper.cs     Área de transferência (fora do histórico do Win + V)
+    │   ├── ImageStore.cs          PNG/JPG, salvamento automático e histórico
+    │   ├── SettingsService.cs     Preferências (%LOCALAPPDATA%\CapturaTela\settings.json)
+    │   ├── SensitiveDataDetector.cs  CPF, CNPJ, e-mail, telefone e cartão
+    │   ├── GlobalHotkeyService.cs Atalhos globais (RegisterHotKey)
     │   ├── TrayIconService.cs     Ícone e menu da bandeja
     │   ├── StartupService.cs      Iniciar com o Windows (registro HKCU\…\Run)
-    │   ├── OcrService.cs          OCR nativo do Windows
+    │   ├── OcrService.cs          OCR nativo do Windows (texto e posição das palavras)
     │   ├── UpdateService.cs       Atualização automática (GitHub Releases)
     │   └── DarkTitleBar.cs        Barra de título escura (DWM)
     ├── Themes/
@@ -244,13 +274,14 @@ CapturaTela/
 
 ```mermaid
 flowchart LR
-    A[Ctrl+Shift+S / Bandeja / Botão] --> B[MainWindow.RequestCapture]
+    A[Atalhos / Bandeja / Botões] --> B[MainWindow.RequestCapture]
     B --> C[Esconde a janela]
     C --> D[Captura GDI de todos os monitores]
-    D --> E[CaptureOverlay<br/>seleção de área]
+    D --> E[CaptureOverlay<br/>área, janela ou texto]
+    E -->|texto| T[OCR → área de transferência]
     E --> F[Área de transferência]
-    F --> G[EditorWindow]
-    G --> H[Copiar / Salvar PNG / OCR]
+    F --> G[Editor ou Ações rápidas]
+    G --> H[Salvar automático / Histórico]
 ```
 
 Pontos principais:
@@ -268,25 +299,25 @@ Pontos principais:
 
 ## Limitações conhecidas
 
-- **Monitores com escalas diferentes** (ex.: notebook em 150% + monitor externo em 100%) podem
-  causar desalinhamento na seleção de área.
-- **Instância única** ainda não é garantida: abrir o app com ele já rodando cria uma segunda cópia.
 - O **recorte** não é desfeito pelo *Desfazer* comum — use o botão *Desfazer recorte*.
-- O editor ainda não tem atalhos como `Ctrl + Z`, `Ctrl + C` e `Ctrl + S`.
-- O atalho global é fixo (`Ctrl + Shift + S`).
+- Os atalhos globais são fixos (`Ctrl + Shift + S` e `Ctrl + Shift + X`).
+- *Mascarar dados* depende do OCR: textos muito pequenos ou com fontes estilizadas podem passar.
 - O instalador não é assinado digitalmente (aviso do SmartScreen).
 
 ---
 
 ## Roadmap
 
-- [ ] Instância única (reabrir traz a janela existente)
-- [ ] Atalhos de teclado no editor
-- [ ] Suporte a monitores com escalas diferentes (DPI por monitor)
-- [ ] Capturar uma janela específica
-- [ ] Histórico de capturas recentes
+- [x] Instância única
+- [x] Atalhos de teclado no editor
+- [x] Monitores com escalas diferentes (DPI por monitor)
+- [x] Capturar uma janela específica
+- [x] Ajustar a seleção e lupa com coordenadas
+- [x] Capturar texto direto (OCR rápido) e repetir a última área
+- [x] Ações rápidas, fixar na tela, salvamento automático e histórico
+- [x] Mascaramento automático de CPF, CNPJ, e-mail, telefone e cartão
+- [x] Lembrar preferências do editor
 - [ ] Captura com atraso (3, 5 ou 10 segundos)
-- [ ] Atalho global configurável
-- [ ] Opção *Abrir editor após capturar* e *Marca d'água* (já previstas nas configurações)
-- [ ] Mascaramento automático de CPF, e-mail e telefone via OCR
-- [ ] Lembrar preferências do editor (cor, espessura, nível de mascaramento)
+- [ ] Atalhos globais configuráveis
+- [ ] Marca d'água (já prevista nas configurações)
+- [ ] Recorte incluído no *Desfazer*

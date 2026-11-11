@@ -20,6 +20,10 @@ namespace CapturaTela.Services
 
         public event Action? CaptureRequested;
 
+        public event Action? TextCaptureRequested;
+
+        public event Action? RepeatCaptureRequested;
+
         public event Action? OpenRequested;
 
         public event Action? ExitRequested;
@@ -47,12 +51,45 @@ namespace CapturaTela.Services
             Forms.ToolStripMenuItem captureItem =
                 new Forms.ToolStripMenuItem(
                     "Nova captura"
-                );
+                )
+                {
+                    ShortcutKeyDisplayString = "Ctrl+Shift+S"
+                };
 
             captureItem.Click +=
                 (_, _) =>
                 {
                     CaptureRequested?.Invoke();
+                };
+
+
+            // -----------------------------------------------------
+            // CAPTURAR TEXTO / REPETIR ÁREA
+            // -----------------------------------------------------
+
+            Forms.ToolStripMenuItem textItem =
+                new Forms.ToolStripMenuItem(
+                    "Capturar texto"
+                )
+                {
+                    ShortcutKeyDisplayString = "Ctrl+Shift+X"
+                };
+
+            textItem.Click +=
+                (_, _) =>
+                {
+                    TextCaptureRequested?.Invoke();
+                };
+
+            Forms.ToolStripMenuItem repeatItem =
+                new Forms.ToolStripMenuItem(
+                    "Repetir última área"
+                );
+
+            repeatItem.Click +=
+                (_, _) =>
+                {
+                    RepeatCaptureRequested?.Invoke();
                 };
 
 
@@ -125,6 +162,18 @@ namespace CapturaTela.Services
 
             _contextMenu.Items.Add(
                 captureItem
+            );
+
+            _contextMenu.Items.Add(
+                textItem
+            );
+
+            _contextMenu.Items.Add(
+                repeatItem
+            );
+
+            _contextMenu.Items.Add(
+                new Forms.ToolStripSeparator()
             );
 
             _contextMenu.Items.Add(

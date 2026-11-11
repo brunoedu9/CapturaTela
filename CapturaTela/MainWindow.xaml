@@ -48,6 +48,16 @@
         </Geometry>
 
         <!-- Configurações -->
+        <!-- Texto (linhas) -->
+        <Geometry x:Key="TextIcon">
+            M4,5 L20,5 M4,10 L20,10 M4,15 L14,15 M4,20 L11,20
+        </Geometry>
+
+        <!-- Repetir (seta circular) -->
+        <Geometry x:Key="RepeatIcon">
+            M20,12 A8,8 0 1 1 17.66,6.34 M20,3 L20,8 L15,8
+        </Geometry>
+
         <Geometry x:Key="SettingsIcon">
             M12,8
             A4,4 0 1 1 11.99,8
@@ -281,6 +291,58 @@
         <!-- ===================================================== -->
         <!-- BOTÕES DAS CONFIGURAÇÕES                              -->
         <!-- ===================================================== -->
+
+        <!-- MINIATURA DO HISTÓRICO -->
+        <Style x:Key="HistoryThumbnail"
+               TargetType="Button">
+
+            <Setter Property="Width"
+                    Value="160"/>
+
+            <Setter Property="Height"
+                    Value="100"/>
+
+            <Setter Property="Margin"
+                    Value="0,0,12,12"/>
+
+            <Setter Property="Cursor"
+                    Value="Hand"/>
+
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+
+                        <Border x:Name="ThumbBorder"
+                                Background="#F1F5F9"
+                                BorderBrush="#E2E8F0"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                ClipToBounds="True">
+
+                            <ContentPresenter/>
+
+                        </Border>
+
+                        <ControlTemplate.Triggers>
+
+                            <Trigger Property="IsMouseOver"
+                                     Value="True">
+                                <Setter TargetName="ThumbBorder"
+                                        Property="BorderBrush"
+                                        Value="#2563EB"/>
+                                <Setter TargetName="ThumbBorder"
+                                        Property="BorderThickness"
+                                        Value="2"/>
+                            </Trigger>
+
+                        </ControlTemplate.Triggers>
+
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+
+        </Style>
+
 
         <Style x:Key="SettingsButton"
                TargetType="Button">
@@ -569,8 +631,9 @@
 
                     <!-- HISTÓRICO -->
 
-                    <RadioButton Style="{StaticResource SidebarRadioButton}"
-                                 IsEnabled="False">
+                    <RadioButton x:Name="HistoryMenuButton"
+                                 GroupName="Navigation"
+                                 Style="{StaticResource SidebarRadioButton}">
 
                         <StackPanel Orientation="Horizontal">
 
@@ -800,36 +863,28 @@
                     <!-- ================================================= -->
 
                     <Grid Grid.Row="6">
-
                         <Grid.ColumnDefinitions>
-
                             <ColumnDefinition Width="*"/>
-
                             <ColumnDefinition Width="14"/>
-
                             <ColumnDefinition Width="*"/>
-
                         </Grid.ColumnDefinitions>
-
-
-                        <!-- TELA INTEIRA -->
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="14"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
 
                         <Button Grid.Column="0"
-                                MinHeight="112"
+                                Grid.Row="0"
+                                MinHeight="104"
                                 Style="{StaticResource CaptureCard}"
+                                ToolTip="Captura toda a área de trabalho"
                                 Click="CaptureFullScreen_Click">
-
                             <Grid>
-
                                 <Grid.ColumnDefinitions>
-
                                     <ColumnDefinition Width="44"/>
-
                                     <ColumnDefinition Width="*"/>
-
                                 </Grid.ColumnDefinitions>
-
-
                                 <Path Data="{StaticResource MonitorIcon}"
                                       Width="22"
                                       Height="22"
@@ -840,48 +895,32 @@
                                       StrokeEndLineCap="Round"
                                       HorizontalAlignment="Left"
                                       VerticalAlignment="Center"/>
-
-
                                 <StackPanel Grid.Column="1"
                                             VerticalAlignment="Center">
-
                                     <TextBlock Text="Tela inteira"
                                                FontSize="15"
                                                FontWeight="SemiBold"
                                                Foreground="#0F172A"/>
-
-                                    <TextBlock Text="Capture toda a área de trabalho"
+                                    <TextBlock Text="Capture todos os monitores de uma vez"
                                                FontSize="12"
                                                Foreground="#64748B"
                                                Margin="0,5,0,0"
                                                TextWrapping="Wrap"/>
-
                                 </StackPanel>
-
                             </Grid>
-
                         </Button>
 
-
-                        <!-- CAPTURAR JANELA -->
-
                         <Button Grid.Column="2"
-                                MinHeight="112"
+                                Grid.Row="0"
+                                MinHeight="104"
                                 Style="{StaticResource CaptureCard}"
-                                IsEnabled="False"
-                                ToolTip="Disponível em uma próxima versão">
-
+                                ToolTip="Destaca a janela sob o cursor; um clique captura"
+                                Click="CaptureWindow_Click">
                             <Grid>
-
                                 <Grid.ColumnDefinitions>
-
                                     <ColumnDefinition Width="44"/>
-
                                     <ColumnDefinition Width="*"/>
-
                                 </Grid.ColumnDefinitions>
-
-
                                 <Path Data="{StaticResource WindowIcon}"
                                       Width="22"
                                       Height="22"
@@ -892,47 +931,92 @@
                                       StrokeEndLineCap="Round"
                                       HorizontalAlignment="Left"
                                       VerticalAlignment="Center"/>
-
-
                                 <StackPanel Grid.Column="1"
                                             VerticalAlignment="Center">
-
-                                    <StackPanel Orientation="Horizontal"
-                                                VerticalAlignment="Center">
-
-                                        <TextBlock Text="Capturar janela"
-                                                   FontSize="15"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="#0F172A"
-                                                   VerticalAlignment="Center"/>
-
-                                        <!-- BADGE "EM BREVE" COMO PÍLULA -->
-
-                                        <Border Style="{StaticResource SoonBadge}"
-                                                Margin="8,0,0,0">
-
-                                            <TextBlock Text="EM BREVE"
-                                                       FontSize="9"
-                                                       FontWeight="Bold"
-                                                       Foreground="#64748B"/>
-
-                                        </Border>
-
-                                    </StackPanel>
-
-
-                                    <TextBlock Text="Capture somente uma janela"
+                                    <TextBlock Text="Capturar janela"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               Foreground="#0F172A"/>
+                                    <TextBlock Text="Clique na janela que deseja capturar"
                                                FontSize="12"
                                                Foreground="#64748B"
                                                Margin="0,5,0,0"
                                                TextWrapping="Wrap"/>
-
                                 </StackPanel>
-
                             </Grid>
-
                         </Button>
 
+                        <Button Grid.Column="0"
+                                Grid.Row="2"
+                                MinHeight="104"
+                                Style="{StaticResource CaptureCard}"
+                                ToolTip="Reconhece o texto da área (OCR) sem abrir o editor"
+                                Click="CaptureText_Click">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Path Data="{StaticResource TextIcon}"
+                                      Width="22"
+                                      Height="22"
+                                      Stretch="Uniform"
+                                      Stroke="#475569"
+                                      StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      HorizontalAlignment="Left"
+                                      VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1"
+                                            VerticalAlignment="Center">
+                                    <TextBlock Text="Capturar texto"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               Foreground="#0F172A"/>
+                                    <TextBlock Text="Selecione e o texto vai direto para a área de transferência (Ctrl + Shift + X)"
+                                               FontSize="12"
+                                               Foreground="#64748B"
+                                               Margin="0,5,0,0"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <Button Grid.Column="2"
+                                Grid.Row="2"
+                                MinHeight="104"
+                                Style="{StaticResource CaptureCard}"
+                                ToolTip="Usa a última área selecionada"
+                                Click="RepeatLast_Click">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Path Data="{StaticResource RepeatIcon}"
+                                      Width="22"
+                                      Height="22"
+                                      Stretch="Uniform"
+                                      Stroke="#475569"
+                                      StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      HorizontalAlignment="Left"
+                                      VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1"
+                                            VerticalAlignment="Center">
+                                    <TextBlock Text="Repetir última área"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               Foreground="#0F172A"/>
+                                    <TextBlock Text="Captura de novo a mesma região da tela"
+                                               FontSize="12"
+                                               Foreground="#64748B"
+                                               Margin="0,5,0,0"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
                     </Grid>
 
 
@@ -940,55 +1024,136 @@
                     <!-- CAPTURAS RECENTES                                  -->
                     <!-- ================================================= -->
 
-                    <TextBlock Grid.Row="8"
-                               Text="Capturas recentes"
-                               FontSize="13"
-                               FontWeight="SemiBold"
-                               Foreground="#334155"
-                               Margin="0,0,0,12"/>
+                    <Grid Grid.Row="8"
+                          VerticalAlignment="Top"
+                          Margin="0,0,0,12">
 
+                        <TextBlock Text="Capturas recentes"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="#334155"
+                                   VerticalAlignment="Center"/>
+
+                        <Button Content="Ver todas"
+                                HorizontalAlignment="Right"
+                                Style="{StaticResource SettingsButton}"
+                                Padding="10,4"
+                                Click="ShowAllHistory_Click"/>
+
+                    </Grid>
 
                     <Border Grid.Row="8"
-                            Margin="0,35,0,0"
+                            Margin="0,40,0,0"
                             MinHeight="150"
+                            Padding="16,16,4,4"
                             Background="White"
                             BorderBrush="#E2E8F0"
                             BorderThickness="1"
                             CornerRadius="8">
 
-                        <!-- ESTADO VAZIO INTENCIONAL -->
+                        <Grid>
 
-                        <StackPanel HorizontalAlignment="Center"
-                                    VerticalAlignment="Center">
+                            <WrapPanel x:Name="RecentCapturesPanel"/>
 
-                            <Path Data="{StaticResource HistoryIcon}"
-                                  Width="22"
-                                  Height="22"
-                                  Stretch="Uniform"
-                                  Stroke="#94A3B8"
-                                  StrokeThickness="1.5"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  HorizontalAlignment="Center"/>
+                            <StackPanel x:Name="RecentEmptyState"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,12,12">
+                                <Path Data="{StaticResource HistoryIcon}"
+                                      Width="22"
+                                      Height="22"
+                                      Stretch="Uniform"
+                                      Stroke="#94A3B8"
+                                      StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      HorizontalAlignment="Center"/>
+                                <TextBlock Text="Nenhuma captura recente"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="#475569"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,12,0,0"/>
+                                <TextBlock Text="Suas capturas aparecem aqui. Clique em uma para abrir no editor."
+                                           FontSize="11"
+                                           Foreground="#94A3B8"
+                                           TextAlignment="Center"
+                                           Margin="0,4,0,0"/>
+                            </StackPanel>
 
-                            <TextBlock Text="Nenhuma captura recente"
-                                       FontSize="13"
-                                       FontWeight="SemiBold"
-                                       Foreground="#475569"
-                                       HorizontalAlignment="Center"
-                                       Margin="0,12,0,0"/>
-
-                            <TextBlock Text="Suas capturas aparecerão aqui quando o histórico estiver disponível."
-                                       FontSize="11"
-                                       Foreground="#94A3B8"
-                                       TextAlignment="Center"
-                                       Margin="0,4,0,0"/>
-
-                        </StackPanel>
+                        </Grid>
 
                     </Border>
 
                 </Grid>
+
+            </ScrollViewer>
+
+
+            <!-- ================================================= -->
+            <!-- HISTÓRICO                                         -->
+            <!-- ================================================= -->
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Visibility="{Binding IsChecked,
+                              ElementName=HistoryMenuButton,
+                              Converter={StaticResource BoolToVisibility}}">
+
+                <StackPanel Margin="48,40,48,40">
+
+                    <Grid Margin="0,0,0,24">
+
+                        <StackPanel>
+
+                            <TextBlock Text="Histórico"
+                                       FontSize="24"
+                                       FontWeight="Bold"
+                                       Foreground="#0F172A"/>
+
+                            <TextBlock x:Name="HistoryCountText"
+                                       FontSize="13"
+                                       Foreground="#64748B"
+                                       Margin="0,6,0,0"/>
+
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center">
+
+                            <Button Content="Abrir pasta"
+                                    Style="{StaticResource SettingsButton}"
+                                    Click="OpenHistoryFolder_Click"/>
+
+                            <Button Content="Limpar histórico"
+                                    Style="{StaticResource SettingsButton}"
+                                    Click="ClearHistory_Click"/>
+
+                        </StackPanel>
+
+                    </Grid>
+
+                    <TextBlock Text="Clique para abrir no editor. Botão direito: copiar, fixar na tela, mostrar na pasta ou excluir."
+                               FontSize="12"
+                               Foreground="#64748B"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,16"/>
+
+                    <Grid>
+
+                        <WrapPanel x:Name="HistoryPanel"/>
+
+                        <TextBlock x:Name="HistoryEmptyState"
+                                   Text="Nenhuma captura no histórico."
+                                   FontSize="13"
+                                   Foreground="#94A3B8"
+                                   Margin="0,30,0,0"
+                                   HorizontalAlignment="Center"/>
+
+                    </Grid>
+
+                </StackPanel>
 
             </ScrollViewer>
 
@@ -1312,6 +1477,26 @@
                             </Grid>
 
 
+                            <!-- OUTROS ATALHOS -->
+                            <Border Background="#F8FAFC"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="12,10"
+                                    Margin="0,16,0,0">
+                                <StackPanel>
+                                    <TextBlock FontSize="12"
+                                               Foreground="#334155">
+                                        <Run Text="Ctrl + Shift + X" FontWeight="SemiBold"/>
+                                        <Run Text="  captura só o texto (vai direto para a área de transferência)"/>
+                                    </TextBlock>
+                                    <TextBlock FontSize="11"
+                                               Foreground="#64748B"
+                                               Margin="0,4,0,0"
+                                               Text="Pela bandeja também: Capturar texto e Repetir última área."/>
+                                </StackPanel>
+                            </Border>
+
                             <!-- STATUS COM INDICADOR VISUAL -->
                             <!-- Troque o Data do Path e o texto conforme o estado real
                                  (ex: {StaticResource CheckIcon} + verde quando registrado,
@@ -1373,40 +1558,93 @@
                                        Margin="0,4,0,22"/>
 
 
-                            <Grid>
-
+                            <Grid Margin="0,0,0,0">
                                 <Grid.ColumnDefinitions>
-
                                     <ColumnDefinition Width="*"/>
-
                                     <ColumnDefinition Width="Auto"/>
-
                                 </Grid.ColumnDefinitions>
-
-
                                 <StackPanel>
-
                                     <TextBlock Text="Abrir editor após capturar"
                                                FontSize="13"
                                                FontWeight="SemiBold"
                                                Foreground="#334155"/>
-
-                                    <TextBlock Text="Abra automaticamente a imagem no editor"
+                                    <TextBlock Text="Desligado: aparece um aviso no canto com Editar, Salvar, Copiar texto e Fixar"
                                                FontSize="11"
                                                Foreground="#64748B"
-                                               Margin="0,4,0,0"/>
-
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,12,0"/>
                                 </StackPanel>
-
-
-                                <CheckBox Grid.Column="1"
+                                <CheckBox x:Name="OpenEditorToggle"
+                                          Grid.Column="1"
                                           Style="{StaticResource ToggleSwitch}"
-                                          IsChecked="True"
-                                          IsEnabled="False"
                                           VerticalAlignment="Center"/>
-
                             </Grid>
-
+                            <Grid Margin="0,20,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Salvar automaticamente"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Foreground="#334155"/>
+                                    <TextBlock Text="Cada captura finalizada é salva na pasta abaixo (com as máscaras aplicadas, quando editada)"
+                                               FontSize="11"
+                                               Foreground="#64748B"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,12,0"/>
+                                </StackPanel>
+                                <CheckBox x:Name="AutoSaveToggle"
+                                          Grid.Column="1"
+                                          Style="{StaticResource ToggleSwitch}"
+                                          VerticalAlignment="Center"/>
+                            </Grid>
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="AutoSaveFolderText"
+                                           FontSize="11"
+                                           Foreground="#475569"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"/>
+                                <ComboBox x:Name="AutoSaveFormatComboBox"
+                                          Grid.Column="1"
+                                          Width="80"
+                                          Margin="8,0,0,0"
+                                          VerticalAlignment="Center">
+                                    <ComboBoxItem Content="PNG" Tag="png"/>
+                                    <ComboBoxItem Content="JPG" Tag="jpg"/>
+                                </ComboBox>
+                                <Button x:Name="ChangeAutoSaveFolderButton"
+                                        Grid.Column="2"
+                                        Content="Alterar pasta"
+                                        Style="{StaticResource SettingsButton}"/>
+                            </Grid>
+                            <Grid Margin="0,20,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Guardar histórico"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Foreground="#334155"/>
+                                    <TextBlock Text="Mantém as últimas 30 capturas neste computador, na aba Histórico"
+                                               FontSize="11"
+                                               Foreground="#64748B"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,12,0"/>
+                                </StackPanel>
+                                <CheckBox x:Name="KeepHistoryToggle"
+                                          Grid.Column="1"
+                                          Style="{StaticResource ToggleSwitch}"
+                                          VerticalAlignment="Center"/>
+                            </Grid>
                         </StackPanel>
 
                     </Border>

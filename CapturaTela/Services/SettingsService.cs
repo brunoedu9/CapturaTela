@@ -1,0 +1,112 @@
+using System;
+using System.IO;
+using System.Text.Json;
+
+namespace CapturaTela.Services
+{
+    /// <summary>
+    /// Preferências do usuário, guardadas em
+    /// %LOCALAPPDATA%\CapturaTela\settings.json.
+    /// </summary>
+    public sealed class AppSettings
+    {
+        // ---------------- Captura ----------------
+
+        public bool OpenEditorAfterCapture { get; set; } = true;
+
+        public bool AutoSave { get; set; }
+
+        public string AutoSaveFolder { get; set; } =
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+                "CapturaTela"
+            );
+
+        // "png" ou "jpg"
+        public string AutoSaveFormat { get; set; } = "png";
+
+        public bool KeepHistory { get; set; } = true;
+
+        // Última área capturada, em pixels físicos da tela:
+        // [x, y, largura, altura]
+        public int[]? LastArea { get; set; }
+
+
+        // ---------------- Editor ----------------
+
+        public string? EditorColor { get; set; }
+
+        public int ThicknessIndex { get; set; } = 1;
+
+        public int MaskLevelIndex { get; set; } = 1;
+
+        public string? LastSaveFolder { get; set; }
+
+        // "png" ou "jpg" (último formato escolhido ao salvar)
+        public string LastSaveFormat { get; set; } = "png";
+    }
+
+
+    public static class SettingsService
+    {
+        private static readonly string SettingsFile =
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "CapturaTela",
+                "settings.json"
+            );
+
+        private static readonly JsonSerializerOptions JsonOptions =
+            new JsonSerializerOptions { WriteIndented = true };
+
+
+        private static AppSettings? _current;
+
+        public static AppSettings Current =>
+            _current ??= Load();
+
+
+        private static AppSettings Load()
+        {
+            try
+            {
+                if (File.Exists(SettingsFile))
+                {
+                    return JsonSerializer.Deserialize<AppSettings>(
+                               File.ReadAllText(SettingsFile))
+                           ?? new AppSettings();
+                }
+            }
+            catch
+            {
+                // Arquivo corrompido: volta ao padrão
+            }
+
+            return new AppSettings();
+        }
+
+
+        public static void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
+
+                // Grava num temporário e troca, para não corromper
+                // o arquivo se o app fechar no meio
+                string temp =
+                    SettingsFile + ".tmp";
+
+                File.WriteAllText(
+                    temp,
+                    JsonSerializer.Serialize(Current, JsonOptions));
+
+                File.Move(temp, SettingsFile, true);
+            }
+            catch
+            {
+                // Preferências não podem derrubar o app
+            }
+        }
+    }
+}

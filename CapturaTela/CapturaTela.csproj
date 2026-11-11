@@ -20,9 +20,16 @@
 		<ApplicationIcon>Assets\logo.ico</ApplicationIcon>
 
 		<!-- Versão do app: usada no .exe e no instalador (build-installer.ps1) -->
-		<Version>1.0.1</Version>
+		<Version>1.1.0</Version>
 		<Product>CapturaTela</Product>
 		<AssemblyTitle>CapturaTela</AssemblyTitle>
+
+		<!-- DPI por monitor (Per-Monitor V2): ver app.manifest -->
+		<ApplicationManifest>app.manifest</ApplicationManifest>
+
+		<!-- WFO0003: aviso do WinForms sobre DPI no manifest. O app é WPF;
+		     o WinForms só é usado para o ícone da bandeja. -->
+		<NoWarn>$(NoWarn);WFO0003</NoWarn>
 	</PropertyGroup>
 
 	<!--

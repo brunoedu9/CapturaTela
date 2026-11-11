@@ -222,13 +222,13 @@
                     <!-- EDIÇÃO -->
                     <Button
                         Content="Desfazer"
-                        ToolTip="Desfazer a última marcação"
+                        ToolTip="Desfazer a última marcação (Ctrl + Z)"
                         Style="{StaticResource ToolbarButton}"
                         Click="Undo_Click"/>
 
                     <Button
                         Content="Refazer"
-                        ToolTip="Refazer a marcação desfeita"
+                        ToolTip="Refazer a marcação desfeita (Ctrl + Y)"
                         Style="{StaticResource ToolbarButton}"
                         Click="Redo_Click"/>
 
@@ -257,11 +257,19 @@
 
                     <Button
                         Content="Copiar"
+                        ToolTip="Copiar a imagem editada (Ctrl + C)"
                         Style="{StaticResource ToolbarButton}"
                         Click="Copy_Click"/>
 
                     <Button
-                        Content="Salvar PNG"
+                        Content="Fixar"
+                        ToolTip="Deixar a imagem por cima das outras janelas (Ctrl + T)"
+                        Style="{StaticResource ToolbarButton}"
+                        Click="Pin_Click"/>
+
+                    <Button
+                        Content="Salvar"
+                        ToolTip="Salvar como PNG ou JPG (Ctrl + S)"
                         Style="{StaticResource PrimaryToolbarButton}"
                         Click="Save_Click"/>
 
@@ -383,6 +391,15 @@
                         ToolTip="Pixelar uma área para esconder informações (mosaico)"
                         Style="{StaticResource ToolbarButton}"
                         Click="Tool_Click"/>
+
+
+                    <!-- MASCARAR DADOS AUTOMATICAMENTE -->
+                    <Button
+                        x:Name="AutoMaskButton"
+                        Content="Mascarar dados"
+                        ToolTip="Encontra CPF, CNPJ, e-mail, telefone e cartão no texto da imagem e aplica o mosaico (use Desfazer para remover)"
+                        Style="{StaticResource ToolbarButton}"
+                        Click="AutoMask_Click"/>
 
 
                     <Border Style="{StaticResource GroupSeparator}"/>

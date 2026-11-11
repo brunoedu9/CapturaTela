@@ -72,6 +72,13 @@ namespace CapturaTela
         // AVISO DISCRETO (TOAST)
         // =====================================================
 
+        /// <summary>
+        /// Imagem final ao fechar o editor (editada, se houve
+        /// alterações). Usada pelo salvamento automático e histórico.
+        /// </summary>
+        public BitmapSource? FinalImage { get; private set; }
+
+
         private readonly DispatcherTimer _toastTimer =
             new DispatcherTimer
             {
@@ -309,9 +316,126 @@ namespace CapturaTela
             UpdateImageInfo();
 
 
+            ApplySavedPreferences();
+
+            ApplyShortcutTooltips();
+
+            Closing +=
+                EditorWindow_Closing;
+
+            // Janela arrastada para um monitor com outra escala
+            DpiChanged +=
+                (_, _) => SetZoom(_zoom);
+
+
             SetTool(
                 EditorTool.Pen
             );
+        }
+
+
+        // =====================================================
+        // PREFERÊNCIAS (cor, espessura, nível do mosaico)
+        // =====================================================
+
+        private void ApplySavedPreferences()
+        {
+            AppSettings settings =
+                SettingsService.Current;
+
+            if (TryParseHexColor(settings.EditorColor ?? "", out Color color))
+            {
+                SetCurrentColor(
+                    color,
+                    false,
+                    true
+                );
+            }
+
+            if (settings.ThicknessIndex >= 0 && settings.ThicknessIndex < ThicknessComboBox.Items.Count)
+                ThicknessComboBox.SelectedIndex = settings.ThicknessIndex;
+
+            if (settings.MaskLevelIndex >= 0 && settings.MaskLevelIndex < MaskLevelComboBox.Items.Count)
+                MaskLevelComboBox.SelectedIndex = settings.MaskLevelIndex;
+        }
+
+
+        private void SavePreferences()
+        {
+            AppSettings settings =
+                SettingsService.Current;
+
+            settings.EditorColor = FormatColorHex(GetCurrentColor());
+            settings.ThicknessIndex = ThicknessComboBox.SelectedIndex;
+            settings.MaskLevelIndex = MaskLevelComboBox.SelectedIndex;
+
+            SettingsService.Save();
+        }
+
+
+        private void ApplyShortcutTooltips()
+        {
+            (Button Button, string Text)[] tools =
+            {
+                (PenToolButton, "Caneta (P)"),
+                (HighlighterToolButton, "Marca-texto: traço largo e transparente (H)"),
+                (RectangleToolButton, "Retângulo (R)"),
+                (EllipseToolButton, "Elipse (E)"),
+                (ArrowToolButton, "Seta (A)"),
+                (TextToolButton, "Texto (T)"),
+                (StepToolButton, "Passos: clique para inserir 1, 2, 3... (N)"),
+                (HideToolButton, "Ocultar com tarja de cor (O)"),
+                (MaskToolButton, "Mascarar: pixelar uma área (M)"),
+                (CropToolButton, "Recortar: arraste a parte que deve ficar (X)")
+            };
+
+            foreach (var (button, text) in tools)
+                button.ToolTip = text;
+        }
+
+
+        // =====================================================
+        // FECHAR: IMAGEM FINAL E ÁREA DE TRANSFERÊNCIA
+        // =====================================================
+
+        private bool HasChanges() =>
+            AnnotationCanvas.Children.Count > 0 || IsCropped();
+
+
+        private void EditorWindow_Closing(
+            object? sender,
+            System.ComponentModel.CancelEventArgs e)
+        {
+            try
+            {
+                CommitActiveText();
+
+                if (HasChanges())
+                {
+                    FinalImage = RenderEditedImage();
+
+                    /*
+                     * A captura original (sem máscaras) foi copiada
+                     * logo após a captura. Se o usuário não copiou
+                     * outra coisa desde então, troca pela versão
+                     * editada — assim um Ctrl + V não cola os dados
+                     * que foram escondidos no editor.
+                     */
+                    if (ClipboardHelper.StillHoldsOurContent())
+                        ClipboardHelper.SetImage(FinalImage, excludeFromHistory: false);
+                }
+                else
+                {
+                    FinalImage = _originalImage;
+                }
+
+                SavePreferences();
+            }
+            catch
+            {
+                // Fechar nunca pode falhar
+                FinalImage ??= _originalImage;
+            }
         }
 
 
@@ -1696,7 +1820,101 @@ namespace CapturaTela
 
                 e.Handled =
                     true;
+
+                return;
             }
+
+
+            // Digitando (texto, código da cor): teclas normais
+            if (Keyboard.FocusedElement is TextBox)
+                return;
+
+            if (HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers))
+                e.Handled = true;
+        }
+
+
+        // =====================================================
+        // ATALHOS DE TECLADO
+        // =====================================================
+
+        private bool HandleShortcut(
+            Key key,
+            ModifierKeys modifiers)
+        {
+            RoutedEventArgs args =
+                new RoutedEventArgs();
+
+            if (modifiers == ModifierKeys.Control)
+            {
+                switch (key)
+                {
+                    case Key.Z: Undo_Click(this, args); return true;
+                    case Key.Y: Redo_Click(this, args); return true;
+                    case Key.C: Copy_Click(this, args); return true;
+                    case Key.S: Save_Click(this, args); return true;
+                    case Key.T: Pin_Click(this, args); return true;
+
+                    case Key.D0:
+                    case Key.NumPad0: ZoomFit_Click(this, args); return true;
+
+                    case Key.D1:
+                    case Key.NumPad1: ZoomReset_Click(this, args); return true;
+
+                    case Key.OemPlus:
+                    case Key.Add: ZoomIn_Click(this, args); return true;
+
+                    case Key.OemMinus:
+                    case Key.Subtract: ZoomOut_Click(this, args); return true;
+                }
+
+                return false;
+            }
+
+            if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.Z)
+            {
+                Redo_Click(this, args);
+                return true;
+            }
+
+            if (modifiers != ModifierKeys.None)
+                return false;
+
+            EditorTool? tool =
+                key switch
+                {
+                    Key.P => EditorTool.Pen,
+                    Key.H => EditorTool.Highlighter,
+                    Key.R => EditorTool.Rectangle,
+                    Key.E => EditorTool.Ellipse,
+                    Key.A => EditorTool.Arrow,
+                    Key.T => EditorTool.Text,
+                    Key.N => EditorTool.Step,
+                    Key.O => EditorTool.Hide,
+                    Key.M => EditorTool.Mask,
+                    Key.X => EditorTool.Crop,
+                    _ => null
+                };
+
+            if (tool is EditorTool chosen)
+            {
+                if (_isEyedropperActive)
+                    EndEyedropper();
+
+                CommitActiveText();
+
+                SetTool(chosen);
+
+                return true;
+            }
+
+            if (key == Key.I)
+            {
+                EyedropperButton_Click(this, args);
+                return true;
+            }
+
+            return false;
         }
 
 
@@ -4064,9 +4282,15 @@ namespace CapturaTela
                     RenderEditedImage();
 
 
-                Clipboard.SetImage(
-                    editedImage
-                );
+                if (!ClipboardHelper.SetImage(editedImage, excludeFromHistory: false))
+                {
+                    ShowToast(
+                        "A área de transferência está em uso por outro programa",
+                        false
+                    );
+
+                    return;
+                }
 
 
                 ShowToast(
@@ -4101,6 +4325,12 @@ namespace CapturaTela
                 CommitActiveText();
 
 
+                AppSettings settings =
+                    SettingsService.Current;
+
+                string extension =
+                    settings.LastSaveFormat == "jpg" ? "jpg" : "png";
+
                 SaveFileDialog dialog =
                     new SaveFileDialog
                     {
@@ -4108,20 +4338,26 @@ namespace CapturaTela
                             "Salvar captura",
 
                         Filter =
-                            "Imagem PNG (*.png)|*.png",
+                            "Imagem PNG (*.png)|*.png|Imagem JPG (*.jpg)|*.jpg",
 
-                        DefaultExt =
-                            ".png",
+                        FilterIndex =
+                            extension == "jpg" ? 2 : 1,
 
                         AddExtension =
                             true,
 
                         FileName =
-                            "Captura_" +
-                            DateTime.Now.ToString(
-                                "yyyy-MM-dd_HH-mm-ss"
-                            )
+                            ImageStore.DefaultFileName(extension)
                     };
+
+                if (
+                    !string.IsNullOrWhiteSpace(settings.LastSaveFolder) &&
+                    Directory.Exists(settings.LastSaveFolder)
+                )
+                {
+                    dialog.InitialDirectory =
+                        settings.LastSaveFolder;
+                }
 
 
                 bool? result =
@@ -4141,10 +4377,18 @@ namespace CapturaTela
                     RenderEditedImage();
 
 
-                SavePng(
+                ImageStore.Save(
                     editedImage,
                     dialog.FileName
                 );
+
+                settings.LastSaveFolder =
+                    System.IO.Path.GetDirectoryName(dialog.FileName);
+
+                settings.LastSaveFormat =
+                    dialog.FilterIndex == 2 ? "jpg" : "png";
+
+                SettingsService.Save();
 
 
                 ShowToast(
@@ -4223,6 +4467,116 @@ namespace CapturaTela
             else
             {
                 Close();
+            }
+        }
+
+
+        // =====================================================
+        // FIXAR NA TELA
+        // =====================================================
+
+        private void Pin_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            try
+            {
+                CommitActiveText();
+
+                PinWindow.Pin(
+                    RenderEditedImage()
+                );
+            }
+            catch (Exception ex)
+            {
+                ShowToast(
+                    "Não foi possível fixar: " + ex.Message,
+                    false
+                );
+            }
+        }
+
+
+        // =====================================================
+        // MASCARAR DADOS AUTOMATICAMENTE
+        // =====================================================
+
+        private async void AutoMask_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            CommitActiveText();
+
+            object previousContent =
+                AutoMaskButton.Content;
+
+            AutoMaskButton.IsEnabled = false;
+            AutoMaskButton.Content = "Procurando...";
+
+            ToolInfoText.Text =
+                "Mascarar dados: lendo o texto da captura...";
+
+            try
+            {
+                List<OcrLineInfo> lines =
+                    await OcrService.RecognizeWordsAsync(_originalImage);
+
+                Rect visible =
+                    new Rect(_cropRect.X, _cropRect.Y, _cropRect.Width, _cropRect.Height);
+
+                List<SensitiveMatch> matches =
+                    SensitiveDataDetector.Find(lines)
+                        .Where(m => m.Bounds.IntersectsWith(visible))
+                        .ToList();
+
+                if (matches.Count == 0)
+                {
+                    ShowToast(
+                        "Nenhum CPF, CNPJ, e-mail, telefone ou cartão encontrado",
+                        false
+                    );
+
+                    return;
+                }
+
+                foreach (SensitiveMatch match in matches)
+                {
+                    // Uma folga em volta para cobrir o texto inteiro
+                    Rect area = match.Bounds;
+                    area.Inflate(4, 3);
+
+                    Image mask =
+                        CreatePixelatedMask(
+                            area.TopLeft,
+                            area.BottomRight
+                        );
+
+                    AnnotationCanvas.Children.Add(mask);
+
+                    _undoStack.Push(mask);
+                }
+
+                _redoStack.Clear();
+
+                ShowToast(
+                    $"Mascarado: {SensitiveDataDetector.Summarize(matches)}. Confira e use Desfazer se precisar."
+                );
+            }
+            catch (Exception ex)
+            {
+                ShowToast(
+                    "Não foi possível ler o texto: " + ex.Message,
+                    false
+                );
+            }
+            finally
+            {
+                AutoMaskButton.Content = previousContent;
+                AutoMaskButton.IsEnabled = true;
+
+                SetTool(
+                    _currentTool
+                );
             }
         }
 
@@ -4536,11 +4890,16 @@ namespace CapturaTela
                     ZoomSteps[^1]
                 );
 
+            // 100% = 1 pixel da imagem por pixel físico da tela,
+            // inclusive em monitores com escala (125%, 150%...)
+            double dpiScale =
+                DpiScale;
+
             ZoomTransform.ScaleX =
-                _zoom;
+                _zoom / dpiScale;
 
             ZoomTransform.ScaleY =
-                _zoom;
+                _zoom / dpiScale;
 
             ZoomResetButton.Content =
                 $"{Math.Round(_zoom * 100)}%";
@@ -4623,9 +4982,21 @@ namespace CapturaTela
             }
 
             return Math.Min(
-                availableWidth / _cropRect.Width,
-                availableHeight / _cropRect.Height
+                availableWidth * DpiScale / _cropRect.Width,
+                availableHeight * DpiScale / _cropRect.Height
             );
+        }
+
+
+        private double DpiScale
+        {
+            get
+            {
+                double scale =
+                    VisualTreeHelper.GetDpi(this).DpiScaleX;
+
+                return scale > 0 ? scale : 1.0;
+            }
         }
 
 

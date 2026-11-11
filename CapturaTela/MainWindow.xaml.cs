@@ -1,38 +1,131 @@
-﻿using System;
+﻿using CapturaTela.Services;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Interop;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace CapturaTela
 {
     public partial class MainWindow : Window
     {
-        private const int SRCCOPY =
-            0x00CC0020;
-
-        private const int CAPTUREBLT =
-            0x40000000;
-
-
-        private const int SM_XVIRTUALSCREEN =
-            76;
-
-        private const int SM_YVIRTUALSCREEN =
-            77;
-
-        private const int SM_CXVIRTUALSCREEN =
-            78;
-
-        private const int SM_CYVIRTUALSCREEN =
-            79;
-
-
         public MainWindow()
         {
             InitializeComponent();
+
+            InitializeCaptureSettings();
+
+            Loaded += (_, _) => RefreshHistory();
+        }
+
+
+        // =====================================================
+        // CONFIGURAÇÕES DE CAPTURA
+        // =====================================================
+
+        private bool _loadingSettings;
+
+
+        private void InitializeCaptureSettings()
+        {
+            AppSettings settings =
+                SettingsService.Current;
+
+            _loadingSettings = true;
+
+            OpenEditorToggle.IsChecked = settings.OpenEditorAfterCapture;
+            AutoSaveToggle.IsChecked = settings.AutoSave;
+            KeepHistoryToggle.IsChecked = settings.KeepHistory;
+
+            AutoSaveFormatComboBox.SelectedIndex =
+                settings.AutoSaveFormat == "jpg" ? 1 : 0;
+
+            UpdateAutoSaveFolderText();
+
+            _loadingSettings = false;
+
+            RoutedEventHandler changed =
+                (_, _) => SaveCaptureSettings();
+
+            OpenEditorToggle.Checked += changed;
+            OpenEditorToggle.Unchecked += changed;
+            AutoSaveToggle.Checked += changed;
+            AutoSaveToggle.Unchecked += changed;
+            KeepHistoryToggle.Checked += changed;
+            KeepHistoryToggle.Unchecked += changed;
+
+            AutoSaveFormatComboBox.SelectionChanged +=
+                (_, _) => SaveCaptureSettings();
+
+            ChangeAutoSaveFolderButton.Click +=
+                (_, _) => ChooseAutoSaveFolder();
+        }
+
+
+        private void SaveCaptureSettings()
+        {
+            if (_loadingSettings)
+                return;
+
+            AppSettings settings =
+                SettingsService.Current;
+
+            bool historyWasOn =
+                settings.KeepHistory;
+
+            settings.OpenEditorAfterCapture = OpenEditorToggle.IsChecked == true;
+            settings.AutoSave = AutoSaveToggle.IsChecked == true;
+            settings.KeepHistory = KeepHistoryToggle.IsChecked == true;
+            settings.AutoSaveFormat = AutoSaveFormatComboBox.SelectedIndex == 1 ? "jpg" : "png";
+
+            SettingsService.Save();
+
+            UpdateAutoSaveFolderText();
+
+            if (historyWasOn != settings.KeepHistory)
+                RefreshHistory();
+        }
+
+
+        private void ChooseAutoSaveFolder()
+        {
+            Microsoft.Win32.OpenFolderDialog dialog =
+                new Microsoft.Win32.OpenFolderDialog
+                {
+                    Title = "Pasta para salvar as capturas automaticamente"
+                };
+
+            if (Directory.Exists(SettingsService.Current.AutoSaveFolder))
+                dialog.InitialDirectory = SettingsService.Current.AutoSaveFolder;
+
+            if (dialog.ShowDialog(this) != true)
+                return;
+
+            SettingsService.Current.AutoSaveFolder =
+                dialog.FolderName;
+
+            SettingsService.Save();
+
+            UpdateAutoSaveFolderText();
+        }
+
+
+        private void UpdateAutoSaveFolderText()
+        {
+            AutoSaveFolderText.Text =
+                "Pasta: " + SettingsService.Current.AutoSaveFolder;
+
+            AutoSaveFolderText.ToolTip =
+                SettingsService.Current.AutoSaveFolder;
+
+            AutoSaveFolderText.Opacity =
+                AutoSaveToggle.IsChecked == true ? 1 : 0.55;
         }
 
 
@@ -40,21 +133,19 @@ namespace CapturaTela
         // FLUXO DE CAPTURA
         // =====================================================
         //
-        // Todo pedido de captura (botões desta janela, atalho
-        // global, bandeja e "Novo print" do editor) passa por
-        // RequestCapture. Um único laço controla a sequência
-        // esconder -> capturar -> editor, e só no final decide
-        // se a janela principal volta a aparecer.
-        //
-        // Antes, cada caminho escondia/mostrava a janela por
-        // conta própria, e um pedido feito com o editor aberto
-        // fazia a janela principal reaparecer no meio da nova
-        // captura (e sair no print).
+        // Todo pedido de captura (botões desta janela, atalhos
+        // globais, bandeja, editor) passa por RequestCapture. Um
+        // único laço controla: esconder -> capturar -> editor (ou
+        // ações rápidas), e só no final decide se a janela
+        // principal volta a aparecer.
 
         public enum CaptureMode
         {
             Area,
-            FullScreen
+            FullScreen,
+            Window,
+            Text,
+            RepeatLast
         }
 
         private bool _captureRunning;
@@ -69,19 +160,12 @@ namespace CapturaTela
         {
             if (_captureRunning)
             {
-                /*
-                 * Escondendo a janela ou selecionando a área:
-                 * ignora o pedido (a captura já está em curso).
-                 */
+                // Escondendo a janela ou selecionando: ignora
                 if (!_editorOpen)
                     return;
 
-                /*
-                 * O editor está aberto: agenda a nova captura e
-                 * fecha o editor. Quando o ShowDialog do editor
-                 * retornar, o laço segue direto para a próxima
-                 * captura, sem mostrar a janela principal.
-                 */
+                // Editor aberto: agenda a nova captura e fecha o
+                // editor; o laço segue direto para a próxima
                 _pendingCapture = mode;
 
                 CloseOpenEditors();
@@ -89,33 +173,37 @@ namespace CapturaTela
                 return;
             }
 
+            // Editor aberto fora do laço (histórico, ações rápidas,
+            // imagem fixada) e avisos: fecham antes de capturar
+            CloseOpenEditors();
+            CloseQuickActions();
+
             _pendingCapture = mode;
 
             _ = RunCaptureLoopAsync();
         }
 
 
-        private void SelectArea_Click(
-            object sender,
-            RoutedEventArgs e)
-        {
+        private void SelectArea_Click(object sender, RoutedEventArgs e) =>
             RequestCapture(CaptureMode.Area);
-        }
 
-
-        private void CaptureFullScreen_Click(
-            object sender,
-            RoutedEventArgs e)
-        {
+        private void CaptureFullScreen_Click(object sender, RoutedEventArgs e) =>
             RequestCapture(CaptureMode.FullScreen);
-        }
+
+        private void CaptureWindow_Click(object sender, RoutedEventArgs e) =>
+            RequestCapture(CaptureMode.Window);
+
+        private void CaptureText_Click(object sender, RoutedEventArgs e) =>
+            RequestCapture(CaptureMode.Text);
+
+        private void RepeatLast_Click(object sender, RoutedEventArgs e) =>
+            RequestCapture(CaptureMode.RepeatLast);
 
 
         private async Task RunCaptureLoopAsync()
         {
             _captureRunning = true;
 
-            // Estado da janela antes da primeira captura
             bool wasVisible =
                 IsVisible;
 
@@ -137,12 +225,10 @@ namespace CapturaTela
                         _pendingCapture = null;
 
                         MessageBox.Show(
-                            "Não foi possível realizar a captura.\n\n" +
-                            ex.Message,
+                            "Não foi possível realizar a captura.\n\n" + ex.Message,
                             "CapturaTela",
                             MessageBoxButton.OK,
-                            MessageBoxImage.Error
-                        );
+                            MessageBoxImage.Error);
                     }
                 }
             }
@@ -150,11 +236,8 @@ namespace CapturaTela
             {
                 _captureRunning = false;
 
-                // Se estava escondida na bandeja, continua escondida
                 if (wasVisible)
-                {
                     RestoreMainWindow(previousState);
-                }
             }
         }
 
@@ -167,31 +250,77 @@ namespace CapturaTela
             // Dá tempo do Windows redesenhar sem esta janela
             await Task.Delay(250);
 
+            // Janelas visíveis antes de capturar (para o destaque)
+            List<CaptureTarget> targets =
+                mode == CaptureMode.FullScreen
+                    ? new List<CaptureTarget>()
+                    : WindowFinder.GetTargets();
+
             BitmapSource desktop =
-                CaptureVirtualScreen();
+                ScreenCapture.CaptureVirtualScreen(out Int32Rect bounds);
 
-            BitmapSource? image =
-                desktop;
+            BitmapSource? image = null;
+            Int32Rect? area = null;
 
-            if (mode == CaptureMode.Area)
+            switch (mode)
             {
-                CaptureOverlay overlay =
-                    new CaptureOverlay(desktop);
+                case CaptureMode.FullScreen:
 
-                bool? result =
-                    overlay.ShowDialog();
+                    image = desktop;
+                    area = bounds;
+                    break;
 
-                image =
-                    result == true
-                        ? overlay.SelectedImage
-                        : null;
+
+                case CaptureMode.RepeatLast:
+
+                    if (
+                        SettingsService.Current.LastArea is { Length: 4 } last &&
+                        ScreenCapture.Crop(desktop, bounds, new Int32Rect(last[0], last[1], last[2], last[3])) is BitmapSource repeated
+                    )
+                    {
+                        image = repeated;
+                        area = new Int32Rect(last[0], last[1], last[2], last[3]);
+                        break;
+                    }
+
+                    // Sem área anterior (ou fora da tela): seleção normal
+                    (image, area) = SelectArea(desktop, bounds, targets, CaptureMode.Area);
+                    break;
+
+
+                default:
+
+                    (image, area) = SelectArea(desktop, bounds, targets, mode);
+                    break;
             }
 
             // Cancelado com Esc
             if (image == null)
                 return;
 
-            TryCopyToClipboard(image);
+            if (area is Int32Rect chosen && mode != CaptureMode.FullScreen)
+            {
+                SettingsService.Current.LastArea =
+                    new[] { chosen.X, chosen.Y, chosen.Width, chosen.Height };
+
+                SettingsService.Save();
+            }
+
+            if (mode == CaptureMode.Text)
+            {
+                await CopyTextAsync(image);
+                return;
+            }
+
+            // Cópia imediata (fora do histórico do Win + V: ainda
+            // não tem as máscaras que o usuário pode aplicar)
+            ClipboardHelper.SetImage(image, excludeFromHistory: true);
+
+            if (!SettingsService.Current.OpenEditorAfterCapture)
+            {
+                new QuickActionsWindow(image, area, CaptureCompleted).Show();
+                return;
+            }
 
             EditorWindow editor =
                 new EditorWindow(image);
@@ -206,6 +335,309 @@ namespace CapturaTela
             {
                 _editorOpen = false;
             }
+
+            CaptureCompleted(editor.FinalImage ?? image);
+        }
+
+
+        private static (BitmapSource? Image, Int32Rect? Area) SelectArea(
+            BitmapSource desktop,
+            Int32Rect bounds,
+            List<CaptureTarget> targets,
+            CaptureMode mode)
+        {
+            CaptureOverlay overlay =
+                mode switch
+                {
+                    CaptureMode.Window =>
+                        new CaptureOverlay(
+                            desktop, bounds, targets,
+                            confirmOnRelease: true,
+                            instruction: "Clique na janela que deseja capturar   •   Esc cancela"),
+
+                    CaptureMode.Text =>
+                        new CaptureOverlay(
+                            desktop, bounds, targets,
+                            confirmOnRelease: true,
+                            instruction: "Selecione a área com texto   •   o texto vai para a área de transferência   •   Esc cancela"),
+
+                    _ =>
+                        new CaptureOverlay(desktop, bounds, targets)
+                };
+
+            if (overlay.ShowDialog() == true && overlay.SelectedImage != null)
+                return (overlay.SelectedImage, overlay.SelectedArea);
+
+            return (null, null);
+        }
+
+
+        // =====================================================
+        // CAPTURAR TEXTO (OCR RÁPIDO)
+        // =====================================================
+
+        private static async Task CopyTextAsync(
+            BitmapSource image)
+        {
+            App? app =
+                Application.Current as App;
+
+            try
+            {
+                string text =
+                    await OcrService.ExtractTextAsync(image);
+
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    app?.Notify(
+                        "Nenhum texto encontrado",
+                        "Tente selecionar uma área com o texto mais nítido.");
+
+                    return;
+                }
+
+                if (ClipboardHelper.SetText(text))
+                    app?.Notify("Texto copiado", QuickActionsWindow.Preview(text));
+                else
+                    app?.Notify("Não foi possível copiar", "A área de transferência está em uso por outro programa.");
+            }
+            catch (Exception ex)
+            {
+                app?.Notify("Não foi possível ler o texto", ex.Message);
+            }
+        }
+
+
+        // =====================================================
+        // CAPTURA FINALIZADA: SALVAR E HISTÓRICO
+        // =====================================================
+
+        private void CaptureCompleted(
+            BitmapSource finalImage)
+        {
+            AppSettings settings =
+                SettingsService.Current;
+
+            if (settings.AutoSave)
+            {
+                try
+                {
+                    ImageStore.AutoSave(finalImage);
+                }
+                catch (Exception ex)
+                {
+                    (Application.Current as App)?.Notify(
+                        "Não foi possível salvar automaticamente",
+                        ex.Message);
+                }
+            }
+
+            if (settings.KeepHistory)
+            {
+                try
+                {
+                    ImageStore.AddToHistory(finalImage);
+                }
+                catch
+                {
+                    // Histórico é opcional: não atrapalha a captura
+                }
+
+                RefreshHistory();
+            }
+        }
+
+
+        // =====================================================
+        // HISTÓRICO
+        // =====================================================
+
+        private const int RecentOnCapturePage = 6;
+
+
+        public void RefreshHistory()
+        {
+            List<string> files =
+                SettingsService.Current.KeepHistory
+                    ? ImageStore.GetHistory()
+                    : new List<string>();
+
+            FillThumbnails(RecentCapturesPanel, files.Take(RecentOnCapturePage));
+            FillThumbnails(HistoryPanel, files);
+
+            Visibility empty =
+                files.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            RecentEmptyState.Visibility = empty;
+            HistoryEmptyState.Visibility = empty;
+
+            HistoryCountText.Text =
+                files.Count == 0
+                    ? "Nenhuma captura guardada"
+                    : $"{files.Count} de até {ImageStore.HistoryLimit} capturas guardadas neste computador";
+        }
+
+
+        private void FillThumbnails(
+            Panel panel,
+            IEnumerable<string> files)
+        {
+            panel.Children.Clear();
+
+            foreach (string file in files)
+            {
+                BitmapSource thumbnail;
+
+                try
+                {
+                    thumbnail = ImageStore.Load(file, 320);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                Button button =
+                    new Button
+                    {
+                        Style = (Style)FindResource("HistoryThumbnail"),
+                        Tag = file,
+                        ToolTip = $"{File.GetCreationTime(file):dd/MM/yyyy HH:mm:ss}\nClique para abrir no editor",
+                        Content = new Image
+                        {
+                            Source = thumbnail,
+                            Stretch = Stretch.UniformToFill
+                        },
+                        ContextMenu = CreateHistoryMenu(file)
+                    };
+
+                button.Click += (_, _) => OpenFromHistory(file);
+
+                panel.Children.Add(button);
+            }
+        }
+
+
+        private ContextMenu CreateHistoryMenu(
+            string file)
+        {
+            ContextMenu menu = new ContextMenu();
+
+            void Add(string header, Action action)
+            {
+                MenuItem item = new MenuItem { Header = header };
+                item.Click += (_, _) => action();
+                menu.Items.Add(item);
+            }
+
+            Add("Abrir no editor", () => OpenFromHistory(file));
+
+            Add("Copiar", () =>
+            {
+                if (TryLoad(file) is BitmapSource image)
+                    ClipboardHelper.SetImage(image, excludeFromHistory: false);
+            });
+
+            Add("Fixar na tela", () =>
+            {
+                if (TryLoad(file) is BitmapSource image)
+                    PinWindow.Pin(image);
+            });
+
+            Add("Mostrar na pasta", () => ShowInExplorer(file));
+
+            menu.Items.Add(new Separator());
+
+            Add("Excluir do histórico", () =>
+            {
+                ImageStore.DeleteFromHistory(file);
+                RefreshHistory();
+            });
+
+            return menu;
+        }
+
+
+        private void OpenFromHistory(
+            string file)
+        {
+            if (TryLoad(file) is not BitmapSource image)
+            {
+                RefreshHistory();
+                return;
+            }
+
+            new EditorWindow(image) { Owner = this }.ShowDialog();
+        }
+
+
+        private static BitmapSource? TryLoad(
+            string file)
+        {
+            try
+            {
+                return ImageStore.Load(file);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+
+        private void OpenHistoryFolder_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            Directory.CreateDirectory(ImageStore.HistoryFolder);
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = ImageStore.HistoryFolder,
+                UseShellExecute = true
+            });
+        }
+
+
+        private void ClearHistory_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (
+                MessageBox.Show(
+                    "Apagar todas as capturas do histórico deste computador?\n\nOs arquivos que você salvou em outras pastas não são afetados.",
+                    "CapturaTela",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question) != MessageBoxResult.Yes
+            )
+            {
+                return;
+            }
+
+            ImageStore.ClearHistory();
+            RefreshHistory();
+        }
+
+
+        private void ShowAllHistory_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            HistoryMenuButton.IsChecked = true;
+        }
+
+
+        private static void ShowInExplorer(
+            string file)
+        {
+            try
+            {
+                Process.Start("explorer.exe", $"/select,\"{file}\"");
+            }
+            catch
+            {
+                // Explorer indisponível
+            }
         }
 
 
@@ -215,33 +647,15 @@ namespace CapturaTela
 
         private static void CloseOpenEditors()
         {
-            foreach (
-                EditorWindow editor
-                in Application.Current.Windows
-                    .OfType<EditorWindow>()
-                    .ToList()
-            )
-            {
+            foreach (EditorWindow editor in Application.Current.Windows.OfType<EditorWindow>().ToList())
                 editor.Close();
-            }
         }
 
 
-        private static void TryCopyToClipboard(
-            BitmapSource image)
+        private static void CloseQuickActions()
         {
-            /*
-             * A área de transferência pode estar ocupada por
-             * outro programa. Nesse caso a captura continua:
-             * o usuário ainda pode copiar pelo editor.
-             */
-            try
-            {
-                Clipboard.SetImage(image);
-            }
-            catch (ExternalException)
-            {
-            }
+            foreach (QuickActionsWindow window in Application.Current.Windows.OfType<QuickActionsWindow>().ToList())
+                window.SafeClose();
         }
 
 
@@ -254,271 +668,20 @@ namespace CapturaTela
         {
             Show();
 
-            // Se estava minimizada, volta minimizada
             if (previousState == WindowState.Minimized)
             {
-                WindowState =
-                    WindowState.Minimized;
-
+                WindowState = WindowState.Minimized;
                 return;
             }
 
-            WindowState =
-                previousState;
+            WindowState = previousState;
 
             Activate();
 
             Topmost = true;
-
             Topmost = false;
 
             Focus();
         }
-
-
-        // =====================================================
-        // CAPTURA TODOS OS MONITORES
-        // =====================================================
-
-        private static BitmapSource CaptureVirtualScreen()
-        {
-            int x =
-                GetSystemMetrics(
-                    SM_XVIRTUALSCREEN
-                );
-
-
-            int y =
-                GetSystemMetrics(
-                    SM_YVIRTUALSCREEN
-                );
-
-
-            int width =
-                GetSystemMetrics(
-                    SM_CXVIRTUALSCREEN
-                );
-
-
-            int height =
-                GetSystemMetrics(
-                    SM_CYVIRTUALSCREEN
-                );
-
-
-            if (
-                width <= 0 ||
-                height <= 0
-            )
-            {
-                throw new InvalidOperationException(
-                    "Não foi possível identificar os monitores."
-                );
-            }
-
-
-            IntPtr screenDc =
-                GetDC(
-                    IntPtr.Zero
-                );
-
-
-            if (screenDc == IntPtr.Zero)
-            {
-                throw new InvalidOperationException(
-                    "Não foi possível acessar a tela."
-                );
-            }
-
-
-            IntPtr memoryDc =
-                CreateCompatibleDC(
-                    screenDc
-                );
-
-
-            if (memoryDc == IntPtr.Zero)
-            {
-                ReleaseDC(
-                    IntPtr.Zero,
-                    screenDc
-                );
-
-
-                throw new InvalidOperationException(
-                    "Não foi possível preparar a captura."
-                );
-            }
-
-
-            IntPtr bitmap =
-                CreateCompatibleBitmap(
-                    screenDc,
-                    width,
-                    height
-                );
-
-
-            if (bitmap == IntPtr.Zero)
-            {
-                DeleteDC(
-                    memoryDc
-                );
-
-
-                ReleaseDC(
-                    IntPtr.Zero,
-                    screenDc
-                );
-
-
-                throw new InvalidOperationException(
-                    "Não foi possível criar a imagem."
-                );
-            }
-
-
-            IntPtr oldBitmap =
-                SelectObject(
-                    memoryDc,
-                    bitmap
-                );
-
-
-            try
-            {
-                bool success =
-                    BitBlt(
-                        memoryDc,
-                        0,
-                        0,
-                        width,
-                        height,
-                        screenDc,
-                        x,
-                        y,
-                        SRCCOPY | CAPTUREBLT
-                    );
-
-
-                if (!success)
-                {
-                    throw new InvalidOperationException(
-                        "O Windows não conseguiu capturar a tela."
-                    );
-                }
-
-
-                BitmapSource image =
-                    Imaging.CreateBitmapSourceFromHBitmap(
-                        bitmap,
-                        IntPtr.Zero,
-                        Int32Rect.Empty,
-                        BitmapSizeOptions.FromEmptyOptions()
-                    );
-
-
-                image.Freeze();
-
-
-                return image;
-            }
-            finally
-            {
-                SelectObject(
-                    memoryDc,
-                    oldBitmap
-                );
-
-
-                DeleteObject(
-                    bitmap
-                );
-
-
-                DeleteDC(
-                    memoryDc
-                );
-
-
-                ReleaseDC(
-                    IntPtr.Zero,
-                    screenDc
-                );
-            }
-        }
-
-
-        // =====================================================
-        // WINDOWS API
-        // =====================================================
-
-        [DllImport("user32.dll")]
-        private static extern int GetSystemMetrics(
-            int nIndex
-        );
-
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr GetDC(
-            IntPtr hWnd
-        );
-
-
-        [DllImport("user32.dll")]
-        private static extern int ReleaseDC(
-            IntPtr hWnd,
-            IntPtr hDC
-        );
-
-
-        [DllImport("gdi32.dll")]
-        private static extern IntPtr CreateCompatibleDC(
-            IntPtr hDC
-        );
-
-
-        [DllImport("gdi32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool DeleteDC(
-            IntPtr hDC
-        );
-
-
-        [DllImport("gdi32.dll")]
-        private static extern IntPtr CreateCompatibleBitmap(
-            IntPtr hDC,
-            int width,
-            int height
-        );
-
-
-        [DllImport("gdi32.dll")]
-        private static extern IntPtr SelectObject(
-            IntPtr hDC,
-            IntPtr hObject
-        );
-
-
-        [DllImport("gdi32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool DeleteObject(
-            IntPtr hObject
-        );
-
-
-        [DllImport("gdi32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool BitBlt(
-            IntPtr hDestDC,
-            int x,
-            int y,
-            int width,
-            int height,
-            IntPtr hSrcDC,
-            int xSrc,
-            int ySrc,
-            int operation
-        );
     }
 }
