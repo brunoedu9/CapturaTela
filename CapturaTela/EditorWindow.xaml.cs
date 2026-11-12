@@ -31,7 +31,8 @@ namespace CapturaTela
             Mask,
             Highlighter,
             Step,
-            Crop
+            Crop,
+            Select
         }
 
 
@@ -198,12 +199,46 @@ namespace CapturaTela
         // HISTÓRICO
         // =====================================================
 
-        private readonly Stack<UIElement> _undoStack =
-            new Stack<UIElement>();
+        // Cada ação sabe se desfazer e se refazer (desenhar, mover,
+        // apagar, limpar, recortar)
+        private sealed record HistoryEntry(
+            Action Undo,
+            Action Redo);
 
 
-        private readonly Stack<UIElement> _redoStack =
-            new Stack<UIElement>();
+        private readonly Stack<HistoryEntry> _undoStack =
+            new Stack<HistoryEntry>();
+
+
+        private readonly Stack<HistoryEntry> _redoStack =
+            new Stack<HistoryEntry>();
+
+
+        // Há alterações ainda não copiadas/salvas?
+        private bool _dirty;
+
+        // Fechado pelo app (nova captura): não pergunta nada
+        private bool _closeWithoutPrompt;
+
+
+        // ---------------- Selecionar / mover ----------------
+
+        private FrameworkElement? _selected;
+
+        private bool _isMovingSelection;
+
+        private Point _moveStart;
+
+        private Vector _moveOrigin;
+
+
+        // ---------------- Texto ----------------
+
+        private static readonly double[] TextSizes = { 14, 18, 22, 28, 36, 48 };
+
+        private double _textSize = 22;
+
+        private bool _textBold = true;
 
 
         // =====================================================
@@ -318,6 +353,8 @@ namespace CapturaTela
 
             ApplySavedPreferences();
 
+            UpdateHistoryButtons();
+
             ApplyShortcutTooltips();
 
             Closing +=
@@ -357,6 +394,12 @@ namespace CapturaTela
 
             if (settings.MaskLevelIndex >= 0 && settings.MaskLevelIndex < MaskLevelComboBox.Items.Count)
                 MaskLevelComboBox.SelectedIndex = settings.MaskLevelIndex;
+
+            if (settings.TextSizeIndex >= 0 && settings.TextSizeIndex < TextSizes.Length)
+                TextSizeComboBox.SelectedIndex = settings.TextSizeIndex;
+
+            _textBold = settings.TextBold;
+            UpdateBoldButton();
         }
 
 
@@ -368,6 +411,8 @@ namespace CapturaTela
             settings.EditorColor = FormatColorHex(GetCurrentColor());
             settings.ThicknessIndex = ThicknessComboBox.SelectedIndex;
             settings.MaskLevelIndex = MaskLevelComboBox.SelectedIndex;
+            settings.TextSizeIndex = TextSizeComboBox.SelectedIndex;
+            settings.TextBold = _textBold;
 
             SettingsService.Save();
         }
@@ -386,11 +431,21 @@ namespace CapturaTela
                 (StepToolButton, "Passos: clique para inserir 1, 2, 3... (N)"),
                 (HideToolButton, "Ocultar com tarja de cor (O)"),
                 (MaskToolButton, "Mascarar: pixelar uma área (M)"),
-                (CropToolButton, "Recortar: arraste a parte que deve ficar (X)")
+                (CropToolButton, "Recortar: arraste a parte que deve ficar (X)"),
+                (SelectToolButton, "Selecionar: mover ou apagar marcações (V)"),
+                (AutoMaskButton, "Mascarar dados: encontra CPF, CNPJ, e-mail, telefone e cartão e aplica o mosaico"),
+                (EyedropperButton, "Conta-gotas: pegar uma cor da imagem (I)")
             };
 
             foreach (var (button, text) in tools)
+            {
                 button.ToolTip = text;
+
+                // Nome lido por leitores de tela (botões só com ícone)
+                System.Windows.Automation.AutomationProperties.SetName(
+                    button,
+                    text.Split(':', '(')[0].Trim());
+            }
         }
 
 
@@ -402,10 +457,57 @@ namespace CapturaTela
             AnnotationCanvas.Children.Count > 0 || IsCropped();
 
 
+        /// <summary>Fecha sem perguntar (usado pelo app numa nova captura).</summary>
+        public void CloseWithoutPrompt()
+        {
+            _closeWithoutPrompt = true;
+            Close();
+        }
+
+
+        /// <summary>
+        /// Pergunta se as alterações podem ser perdidas. Só pergunta
+        /// quando nada as guardaria (sem salvamento automático e sem
+        /// histórico) e elas ainda não foram copiadas nem salvas.
+        /// Retorna false se o usuário cancelou.
+        /// </summary>
+        private bool ConfirmDiscardChanges()
+        {
+            CommitActiveText();
+
+            AppSettings settings =
+                SettingsService.Current;
+
+            if (!_dirty || !HasChanges() || settings.AutoSave || settings.KeepHistory)
+                return true;
+
+            MessageBoxResult answer =
+                MessageBox.Show(
+                    this,
+                    "As marcações ainda não foram salvas nem copiadas.\n\nDeseja salvar antes de fechar?",
+                    "CapturaTela",
+                    MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Question);
+
+            return answer switch
+            {
+                MessageBoxResult.Yes => SaveWithDialog(),
+                MessageBoxResult.No => true,
+                _ => false
+            };
+        }
+
+
         private void EditorWindow_Closing(
             object? sender,
             System.ComponentModel.CancelEventArgs e)
         {
+            if (!_closeWithoutPrompt && !ConfirmDiscardChanges())
+            {
+                e.Cancel = true;
+                return;
+            }
+
             try
             {
                 CommitActiveText();
@@ -552,6 +654,9 @@ namespace CapturaTela
             CropToolButton.Background =
                 normalBrush;
 
+            SelectToolButton.Background =
+                normalBrush;
+
 
             // Ativa o escolhido
 
@@ -665,7 +770,27 @@ namespace CapturaTela
                         "Recortar: arraste sobre a parte que deve ficar (Esc cancela)";
 
                     break;
+
+
+                case EditorTool.Select:
+
+                    SelectToolButton.Background =
+                        activeBrush;
+
+                    ToolInfoText.Text =
+                        "Selecionar: clique numa marcação para mover • Delete apaga • Esc desmarca";
+
+                    break;
             }
+
+
+            if (tool != EditorTool.Select)
+                ClearSelection();
+
+            AnnotationCanvas.Cursor =
+                tool == EditorTool.Select
+                    ? Cursors.Arrow
+                    : Cursors.Cross;
 
 
             // "Esp." não se aplica ao mosaico; no lugar dele
@@ -674,11 +799,21 @@ namespace CapturaTela
             bool isMask =
                 tool == EditorTool.Mask;
 
-            ThicknessLabel.Visibility =
-                isMask ? Visibility.Collapsed : Visibility.Visible;
+            bool isText =
+                tool == EditorTool.Text;
 
-            ThicknessComboBox.Visibility =
-                isMask ? Visibility.Collapsed : Visibility.Visible;
+            Visibility thickness =
+                isMask || isText ? Visibility.Collapsed : Visibility.Visible;
+
+            ThicknessLabel.Visibility = thickness;
+            ThicknessComboBox.Visibility = thickness;
+
+            Visibility textOptions =
+                isText ? Visibility.Visible : Visibility.Collapsed;
+
+            TextSizeLabel.Visibility = textOptions;
+            TextSizeComboBox.Visibility = textOptions;
+            BoldButton.Visibility = textOptions;
 
             MaskLevelLabel.Visibility =
                 isMask ? Visibility.Visible : Visibility.Collapsed;
@@ -1880,6 +2015,18 @@ namespace CapturaTela
             if (modifiers != ModifierKeys.None)
                 return false;
 
+            if ((key == Key.Delete || key == Key.Back) && _selected != null)
+            {
+                DeleteSelected();
+                return true;
+            }
+
+            if (key == Key.Escape && _selected != null)
+            {
+                ClearSelection();
+                return true;
+            }
+
             EditorTool? tool =
                 key switch
                 {
@@ -1893,6 +2040,7 @@ namespace CapturaTela
                     Key.O => EditorTool.Hide,
                     Key.M => EditorTool.Mask,
                     Key.X => EditorTool.Crop,
+                    Key.V => EditorTool.Select,
                     _ => null
                 };
 
@@ -2457,6 +2605,36 @@ namespace CapturaTela
 
 
             // =================================================
+            // SELECIONAR / MOVER
+            // =================================================
+
+            if (
+                _currentTool ==
+                EditorTool.Select
+            )
+            {
+                FrameworkElement? hit =
+                    FindAnnotationAt(point);
+
+                SelectAnnotation(hit);
+
+                if (hit != null)
+                {
+                    _isMovingSelection = true;
+                    _moveStart = point;
+                    _moveOrigin = GetOffset(hit);
+
+                    AnnotationCanvas.CaptureMouse();
+                }
+
+                e.Handled =
+                    true;
+
+                return;
+            }
+
+
+            // =================================================
             // PASSOS (um clique, sem arrastar)
             // =================================================
 
@@ -2888,6 +3066,29 @@ namespace CapturaTela
             }
 
 
+            // Selecionar: arrastando a marcação ou só passando o mouse
+            if (_currentTool == EditorTool.Select)
+            {
+                if (_isMovingSelection && _selected != null)
+                {
+                    SetOffset(
+                        _selected,
+                        _moveOrigin + (currentPoint - _moveStart));
+
+                    UpdateSelectionBox();
+                }
+                else
+                {
+                    AnnotationCanvas.Cursor =
+                        FindAnnotationAt(currentPoint) != null
+                            ? Cursors.SizeAll
+                            : Cursors.Arrow;
+                }
+
+                return;
+            }
+
+
             if (
                 !_isDrawing ||
                 _activeElement == null
@@ -3012,6 +3213,31 @@ namespace CapturaTela
             object sender,
             MouseButtonEventArgs e)
         {
+            // Fim do arrasto de uma marcação: entra no Desfazer
+            if (_isMovingSelection)
+            {
+                _isMovingSelection = false;
+
+                AnnotationCanvas.ReleaseMouseCapture();
+
+                if (_selected is FrameworkElement moved)
+                {
+                    Vector from = _moveOrigin;
+                    Vector to = GetOffset(moved);
+
+                    if ((to - from).Length > 0.5)
+                    {
+                        PushHistory(
+                            new HistoryEntry(
+                                () => { SetOffset(moved, from); UpdateSelectionBox(); },
+                                () => { SetOffset(moved, to); UpdateSelectionBox(); }));
+                    }
+                }
+
+                return;
+            }
+
+
             if (!_isDrawing)
                 return;
 
@@ -3122,12 +3348,7 @@ namespace CapturaTela
             }
 
 
-            _undoStack.Push(
-                _activeElement
-            );
-
-
-            _redoStack.Clear();
+            PushAdd(_activeElement);
 
 
             _activeElement =
@@ -3352,10 +3573,10 @@ namespace CapturaTela
                         36,
 
                     FontSize =
-                        22,
+                        _textSize,
 
                     FontWeight =
-                        FontWeights.SemiBold,
+                        _textBold ? FontWeights.SemiBold : FontWeights.Normal,
 
                     Foreground =
                         CloneCurrentBrush(),
@@ -3591,6 +3812,9 @@ namespace CapturaTela
             double fontSize =
                 textBox.FontSize;
 
+            FontWeight fontWeight =
+                textBox.FontWeight;
+
 
             AnnotationCanvas.Children.Remove(
                 textBox
@@ -3620,7 +3844,7 @@ namespace CapturaTela
                         fontSize,
 
                     FontWeight =
-                        FontWeights.SemiBold,
+                        fontWeight,
 
                     Background =
                         Brushes.Transparent,
@@ -3647,12 +3871,7 @@ namespace CapturaTela
             );
 
 
-            _undoStack.Push(
-                textBlock
-            );
-
-
-            _redoStack.Clear();
+            PushAdd(textBlock);
         }
 
 
@@ -3884,29 +4103,21 @@ namespace CapturaTela
             RoutedEventArgs e)
         {
             CommitActiveText();
+            ClearSelection();
 
-
-            if (
-                _undoStack.Count ==
-                0
-            )
-            {
+            if (_undoStack.Count == 0)
                 return;
-            }
 
-
-            UIElement element =
+            HistoryEntry entry =
                 _undoStack.Pop();
 
+            entry.Undo();
 
-            AnnotationCanvas.Children.Remove(
-                element
-            );
+            _redoStack.Push(entry);
 
+            _dirty = true;
 
-            _redoStack.Push(
-                element
-            );
+            UpdateHistoryButtons();
         }
 
 
@@ -3919,34 +4130,26 @@ namespace CapturaTela
             RoutedEventArgs e)
         {
             CommitActiveText();
+            ClearSelection();
 
-
-            if (
-                _redoStack.Count ==
-                0
-            )
-            {
+            if (_redoStack.Count == 0)
                 return;
-            }
 
-
-            UIElement element =
+            HistoryEntry entry =
                 _redoStack.Pop();
 
+            entry.Redo();
 
-            AnnotationCanvas.Children.Add(
-                element
-            );
+            _undoStack.Push(entry);
 
+            _dirty = true;
 
-            _undoStack.Push(
-                element
-            );
+            UpdateHistoryButtons();
         }
 
 
         // =====================================================
-        // LIMPAR
+        // LIMPAR (pode ser desfeito)
         // =====================================================
 
         private void Clear_Click(
@@ -3954,42 +4157,200 @@ namespace CapturaTela
             RoutedEventArgs e)
         {
             CommitActiveText();
+            ClearSelection();
 
-
-            if (
-                AnnotationCanvas.Children.Count ==
-                0
-            )
-            {
+            if (AnnotationCanvas.Children.Count == 0)
                 return;
+
+            List<UIElement> removed =
+                AnnotationCanvas.Children.Cast<UIElement>().ToList();
+
+            void RemoveAll() => AnnotationCanvas.Children.Clear();
+
+            void RestoreAll()
+            {
+                foreach (UIElement element in removed)
+                    AnnotationCanvas.Children.Add(element);
             }
 
+            RemoveAll();
 
-            MessageBoxResult result =
-                MessageBox.Show(
-                    "Deseja remover todas as marcações?",
-                    "CapturaTela",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question
-                );
+            PushHistory(new HistoryEntry(RestoreAll, RemoveAll));
+
+            ShowToast("Marcações removidas. Use Desfazer (Ctrl + Z) para voltar.");
+        }
 
 
-            if (
-                result !=
-                MessageBoxResult.Yes
-            )
-            {
-                return;
-            }
+        // =====================================================
+        // HISTÓRICO: AUXILIARES
+        // =====================================================
 
-
-            AnnotationCanvas.Children.Clear();
-
-
-            _undoStack.Clear();
-
-
+        private void PushHistory(
+            HistoryEntry entry)
+        {
+            _undoStack.Push(entry);
             _redoStack.Clear();
+
+            _dirty = true;
+
+            UpdateHistoryButtons();
+        }
+
+
+        private void PushAdd(
+            UIElement element)
+        {
+            PushHistory(
+                new HistoryEntry(
+                    () => AnnotationCanvas.Children.Remove(element),
+                    () => AnnotationCanvas.Children.Add(element)));
+        }
+
+
+        private void UpdateHistoryButtons()
+        {
+            UndoButton.IsEnabled = _undoStack.Count > 0;
+            RedoButton.IsEnabled = _redoStack.Count > 0;
+        }
+
+
+        // =====================================================
+        // SELECIONAR, MOVER E APAGAR MARCAÇÕES
+        // =====================================================
+
+        private FrameworkElement? FindAnnotationAt(
+            Point point)
+        {
+            for (int i = AnnotationCanvas.Children.Count - 1; i >= 0; i--)
+            {
+                if (AnnotationCanvas.Children[i] is not FrameworkElement element)
+                    continue;
+
+                if (ReferenceEquals(element, _activeTextBox))
+                    continue;
+
+                Rect bounds =
+                    GetAnnotationBounds(element);
+
+                bounds.Inflate(4, 4);
+
+                if (bounds.Contains(point))
+                    return element;
+            }
+
+            return null;
+        }
+
+
+        private Rect GetAnnotationBounds(
+            FrameworkElement element)
+        {
+            try
+            {
+                Rect local =
+                    VisualTreeHelper.GetDescendantBounds(element);
+
+                if (local.IsEmpty)
+                    local = new Rect(0, 0, element.ActualWidth, element.ActualHeight);
+
+                return element
+                    .TransformToAncestor(AnnotationCanvas)
+                    .TransformBounds(local);
+            }
+            catch
+            {
+                return Rect.Empty;
+            }
+        }
+
+
+        private static Vector GetOffset(
+            UIElement element) =>
+            element.RenderTransform is TranslateTransform t
+                ? new Vector(t.X, t.Y)
+                : new Vector(0, 0);
+
+
+        private static void SetOffset(
+            UIElement element,
+            Vector offset)
+        {
+            element.RenderTransform =
+                new TranslateTransform(offset.X, offset.Y);
+        }
+
+
+        private void SelectAnnotation(
+            FrameworkElement? element)
+        {
+            _selected = element;
+
+            UpdateSelectionBox();
+        }
+
+
+        private void ClearSelection()
+        {
+            _selected = null;
+            _isMovingSelection = false;
+
+            SelectionBox.Visibility =
+                Visibility.Collapsed;
+        }
+
+
+        private void UpdateSelectionBox()
+        {
+            if (_selected == null || !AnnotationCanvas.Children.Contains(_selected))
+            {
+                ClearSelection();
+                return;
+            }
+
+            AnnotationCanvas.UpdateLayout();
+
+            Rect bounds =
+                GetAnnotationBounds(_selected);
+
+            if (bounds.IsEmpty)
+            {
+                ClearSelection();
+                return;
+            }
+
+            bounds.Inflate(4, 4);
+
+            Canvas.SetLeft(SelectionBox, bounds.X);
+            Canvas.SetTop(SelectionBox, bounds.Y);
+            SelectionBox.Width = bounds.Width;
+            SelectionBox.Height = bounds.Height;
+            SelectionBox.Visibility = Visibility.Visible;
+        }
+
+
+        private void DeleteSelected()
+        {
+            if (_selected == null)
+                return;
+
+            FrameworkElement element = _selected;
+
+            int index =
+                AnnotationCanvas.Children.IndexOf(element);
+
+            ClearSelection();
+
+            if (index < 0)
+                return;
+
+            AnnotationCanvas.Children.RemoveAt(index);
+
+            PushHistory(
+                new HistoryEntry(
+                    () => AnnotationCanvas.Children.Insert(
+                        Math.Min(index, AnnotationCanvas.Children.Count),
+                        element),
+                    () => AnnotationCanvas.Children.Remove(element)));
         }
 
 
@@ -4023,6 +4384,9 @@ namespace CapturaTela
 
         private BitmapSource RenderEditedImage()
         {
+            // A caixa de seleção não pode sair na imagem
+            ClearSelection();
+
             EditorSurface.UpdateLayout();
 
 
@@ -4139,10 +4503,11 @@ namespace CapturaTela
 
                 foreach (FrameworkElement element in privacyElements)
                 {
-                    double left = Canvas.GetLeft(element);
-                    double top = Canvas.GetTop(element);
+                    // Posição real (inclui marcações movidas)
+                    Rect area =
+                        GetAnnotationBounds(element);
 
-                    if (double.IsNaN(left) || double.IsNaN(top))
+                    if (area.IsEmpty)
                         continue;
 
                     // Cor sólida: até um mosaico poderia gerar
@@ -4150,12 +4515,7 @@ namespace CapturaTela
                     context.DrawRectangle(
                         Brushes.Black,
                         null,
-                        new Rect(
-                            left,
-                            top,
-                            element.Width,
-                            element.Height
-                        )
+                        area
                     );
                 }
             }
@@ -4296,6 +4656,8 @@ namespace CapturaTela
                 ShowToast(
                     "Imagem copiada para a área de transferência"
                 );
+
+                _dirty = false;
             }
             catch (
                 Exception ex
@@ -4319,6 +4681,13 @@ namespace CapturaTela
         private void Save_Click(
             object sender,
             RoutedEventArgs e)
+        {
+            SaveWithDialog();
+        }
+
+
+        /// <summary>Salva pela janela "Salvar como". Retorna se salvou.</summary>
+        private bool SaveWithDialog()
         {
             try
             {
@@ -4369,7 +4738,7 @@ namespace CapturaTela
                     true
                 )
                 {
-                    return;
+                    return false;
                 }
 
 
@@ -4397,6 +4766,10 @@ namespace CapturaTela
                         dialog.FileName
                     )
                 );
+
+                _dirty = false;
+
+                return true;
             }
             catch (
                 Exception ex
@@ -4409,6 +4782,8 @@ namespace CapturaTela
                     MessageBoxButton.OK,
                     MessageBoxImage.Error
                 );
+
+                return false;
             }
         }
 
@@ -4460,6 +4835,11 @@ namespace CapturaTela
              * este editor; assim que ele fechar, a captura
              * começa sem a janela principal reaparecer.
              */
+            if (!ConfirmDiscardChanges())
+                return;
+
+            _closeWithoutPrompt = true;
+
             if (Application.Current is App app)
             {
                 app.RequestAreaCapture();
@@ -4468,6 +4848,55 @@ namespace CapturaTela
             {
                 Close();
             }
+        }
+
+
+        // =====================================================
+        // OPÇÕES DE TEXTO
+        // =====================================================
+
+        private void TextSizeComboBox_SelectionChanged(
+            object sender,
+            SelectionChangedEventArgs e)
+        {
+            if (sender is ComboBox combo && combo.SelectedIndex >= 0 && combo.SelectedIndex < TextSizes.Length)
+            {
+                _textSize = TextSizes[combo.SelectedIndex];
+
+                if (_activeTextBox != null)
+                    _activeTextBox.FontSize = _textSize;
+            }
+        }
+
+
+        private void BoldButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            _textBold = !_textBold;
+
+            UpdateBoldButton();
+
+            if (_activeTextBox != null)
+            {
+                _activeTextBox.FontWeight =
+                    _textBold ? FontWeights.SemiBold : FontWeights.Normal;
+
+                _activeTextBox.Focus();
+            }
+        }
+
+
+        private void UpdateBoldButton()
+        {
+            if (BoldButton == null)
+                return;
+
+            BoldButton.Background =
+                new SolidColorBrush(
+                    _textBold
+                        ? Color.FromRgb(91, 95, 239)
+                        : Color.FromRgb(26, 29, 36));
         }
 
 
@@ -4553,7 +4982,7 @@ namespace CapturaTela
 
                     AnnotationCanvas.Children.Add(mask);
 
-                    _undoStack.Push(mask);
+                    PushAdd(mask);
                 }
 
                 _redoStack.Clear();
@@ -4694,11 +5123,7 @@ namespace CapturaTela
                 marker
             );
 
-            _undoStack.Push(
-                marker
-            );
-
-            _redoStack.Clear();
+            PushAdd(marker);
 
 
             ToolInfoText.Text =
@@ -4765,6 +5190,9 @@ namespace CapturaTela
             }
 
 
+            Int32Rect previousCrop =
+                _cropRect;
+
             ApplyCrop(
                 new Int32Rect(
                     x0,
@@ -4773,6 +5201,8 @@ namespace CapturaTela
                     y1 - y0
                 )
             );
+
+            PushCropHistory(previousCrop, _cropRect);
 
 
             SetTool(
@@ -4823,6 +5253,20 @@ namespace CapturaTela
         }
 
 
+        private void PushCropHistory(
+            Int32Rect before,
+            Int32Rect after)
+        {
+            if (before.Equals(after))
+                return;
+
+            PushHistory(
+                new HistoryEntry(
+                    () => ApplyCrop(before),
+                    () => ApplyCrop(after)));
+        }
+
+
         private void CancelCropDrag()
         {
             if (
@@ -4851,6 +5295,9 @@ namespace CapturaTela
         {
             CommitActiveText();
 
+            Int32Rect previousCrop =
+                _cropRect;
+
             ApplyCrop(
                 new Int32Rect(
                     0,
@@ -4859,6 +5306,8 @@ namespace CapturaTela
                     _originalImage.PixelHeight
                 )
             );
+
+            PushCropHistory(previousCrop, _cropRect);
 
             ShowToast(
                 "Recorte desfeito"

@@ -8,10 +8,18 @@
         MinWidth="880"
         MinHeight="600"
         WindowStartupLocation="CenterScreen"
-        Background="#F7F8FA"
+        Background="{DynamicResource Theme.Background}"
         FontFamily="Segoe UI">
 
     <Window.Resources>
+
+        <ResourceDictionary>
+
+        <!-- ComboBox e barras de rolagem no tema do Windows -->
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="Themes/ThemedControls.xaml"/>
+        </ResourceDictionary.MergedDictionaries>
+
 
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
 
@@ -92,7 +100,7 @@
                TargetType="RadioButton">
 
             <Setter Property="Foreground"
-                    Value="#64748B"/>
+                    Value="{DynamicResource Theme.TextMuted}"/>
 
             <Setter Property="Height"
                     Value="42"/>
@@ -122,7 +130,7 @@
                                     Width="3"
                                     Height="22"
                                     CornerRadius="2"
-                                    Background="#2563EB"
+                                    Background="{DynamicResource Theme.Accent}"
                                     HorizontalAlignment="Left"
                                     Visibility="Collapsed"/>
 
@@ -133,12 +141,23 @@
 
                         <ControlTemplate.Triggers>
 
+                            <!-- Navegação pelo teclado (Tab) -->
+                            <Trigger Property="IsKeyboardFocused"
+                                     Value="True">
+                                <Setter TargetName="BackgroundBorder"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource Theme.Accent}"/>
+                                <Setter TargetName="BackgroundBorder"
+                                        Property="BorderThickness"
+                                        Value="2"/>
+                            </Trigger>
+
                             <Trigger Property="IsMouseOver"
                                      Value="True">
 
                                 <Setter TargetName="BackgroundBorder"
                                         Property="Background"
-                                        Value="#F1F5F9"/>
+                                        Value="{DynamicResource Theme.SurfaceMuted}"/>
 
                             </Trigger>
 
@@ -147,14 +166,14 @@
 
                                 <Setter TargetName="BackgroundBorder"
                                         Property="Background"
-                                        Value="#F8FAFC"/>
+                                        Value="{DynamicResource Theme.SurfaceSubtle}"/>
 
                                 <Setter TargetName="ActiveBorder"
                                         Property="Visibility"
                                         Value="Visible"/>
 
                                 <Setter Property="Foreground"
-                                        Value="#0F172A"/>
+                                        Value="{DynamicResource Theme.TextPrimary}"/>
 
                             </Trigger>
 
@@ -185,10 +204,10 @@
                TargetType="Button">
 
             <Setter Property="Background"
-                    Value="White"/>
+                    Value="{DynamicResource Theme.Surface}"/>
 
             <Setter Property="BorderBrush"
-                    Value="#E2E8F0"/>
+                    Value="{DynamicResource Theme.Border}"/>
 
             <Setter Property="BorderThickness"
                     Value="1"/>
@@ -221,16 +240,27 @@
 
                         <ControlTemplate.Triggers>
 
+                            <!-- Navegação pelo teclado (Tab) -->
+                            <Trigger Property="IsKeyboardFocused"
+                                     Value="True">
+                                <Setter TargetName="CardBorder"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource Theme.Accent}"/>
+                                <Setter TargetName="CardBorder"
+                                        Property="BorderThickness"
+                                        Value="2"/>
+                            </Trigger>
+
                             <Trigger Property="IsMouseOver"
                                      Value="True">
 
                                 <Setter TargetName="CardBorder"
                                         Property="BorderBrush"
-                                        Value="#94A3B8"/>
+                                        Value="{DynamicResource Theme.TextFaint}"/>
 
                                 <Setter TargetName="CardBorder"
                                         Property="Background"
-                                        Value="#FCFCFD"/>
+                                        Value="{DynamicResource Theme.SurfaceHover}"/>
 
                             </Trigger>
 
@@ -239,7 +269,7 @@
 
                                 <Setter TargetName="CardBorder"
                                         Property="Background"
-                                        Value="#F8FAFC"/>
+                                        Value="{DynamicResource Theme.SurfaceSubtle}"/>
 
                             </Trigger>
 
@@ -271,10 +301,10 @@
                TargetType="Border">
 
             <Setter Property="Background"
-                    Value="White"/>
+                    Value="{DynamicResource Theme.Surface}"/>
 
             <Setter Property="BorderBrush"
-                    Value="#E2E8F0"/>
+                    Value="{DynamicResource Theme.Border}"/>
 
             <Setter Property="BorderThickness"
                     Value="1"/>
@@ -313,8 +343,8 @@
                     <ControlTemplate TargetType="Button">
 
                         <Border x:Name="ThumbBorder"
-                                Background="#F1F5F9"
-                                BorderBrush="#E2E8F0"
+                                Background="{DynamicResource Theme.SurfaceMuted}"
+                                BorderBrush="{DynamicResource Theme.Border}"
                                 BorderThickness="1"
                                 CornerRadius="6"
                                 ClipToBounds="True">
@@ -325,14 +355,114 @@
 
                         <ControlTemplate.Triggers>
 
+                            <!-- Navegação pelo teclado (Tab) -->
+                            <Trigger Property="IsKeyboardFocused"
+                                     Value="True">
+                                <Setter TargetName="ThumbBorder"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource Theme.Accent}"/>
+                                <Setter TargetName="ThumbBorder"
+                                        Property="BorderThickness"
+                                        Value="2"/>
+                            </Trigger>
+
                             <Trigger Property="IsMouseOver"
                                      Value="True">
                                 <Setter TargetName="ThumbBorder"
                                         Property="BorderBrush"
-                                        Value="#2563EB"/>
+                                        Value="{DynamicResource Theme.Accent}"/>
                                 <Setter TargetName="ThumbBorder"
                                         Property="BorderThickness"
                                         Value="2"/>
+                            </Trigger>
+
+                        </ControlTemplate.Triggers>
+
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+
+        </Style>
+
+
+        <!-- TECLA DESENHADA (ex.: Ctrl + Shift + S) -->
+        <Style x:Key="KeyCap"
+               TargetType="Border">
+
+            <Setter Property="Background"
+                    Value="{DynamicResource Theme.SurfaceSubtle}"/>
+
+            <Setter Property="BorderBrush"
+                    Value="{DynamicResource Theme.BorderStrong}"/>
+
+            <Setter Property="BorderThickness"
+                    Value="1"/>
+
+            <Setter Property="CornerRadius"
+                    Value="4"/>
+
+            <Setter Property="Padding"
+                    Value="6,1"/>
+
+            <Setter Property="Margin"
+                    Value="0,0,4,0"/>
+
+            <Setter Property="VerticalAlignment"
+                    Value="Center"/>
+
+        </Style>
+
+        <Style x:Key="KeyCapText"
+               TargetType="TextBlock">
+
+            <Setter Property="FontSize"
+                    Value="11"/>
+
+            <Setter Property="FontWeight"
+                    Value="SemiBold"/>
+
+            <Setter Property="Foreground"
+                    Value="{DynamicResource Theme.TextSecondary}"/>
+
+        </Style>
+
+
+        <!-- AÇÕES SOBRE A MINIATURA (copiar, fixar, excluir) -->
+        <Style x:Key="ThumbActionButton"
+               TargetType="Button">
+
+            <Setter Property="Foreground"
+                    Value="White"/>
+
+            <Setter Property="FontSize"
+                    Value="11"/>
+
+            <Setter Property="Margin"
+                    Value="3,0,0,0"/>
+
+            <Setter Property="Cursor"
+                    Value="Hand"/>
+
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+
+                        <Border x:Name="ActionBorder"
+                                Background="#D915171C"
+                                CornerRadius="4"
+                                Padding="7,3">
+
+                            <ContentPresenter/>
+
+                        </Border>
+
+                        <ControlTemplate.Triggers>
+
+                            <Trigger Property="IsMouseOver"
+                                     Value="True">
+                                <Setter TargetName="ActionBorder"
+                                        Property="Background"
+                                        Value="#FF2563EB"/>
                             </Trigger>
 
                         </ControlTemplate.Triggers>
@@ -348,13 +478,13 @@
                TargetType="Button">
 
             <Setter Property="Foreground"
-                    Value="#334155"/>
+                    Value="{DynamicResource Theme.TextStrong}"/>
 
             <Setter Property="Background"
-                    Value="White"/>
+                    Value="{DynamicResource Theme.Surface}"/>
 
             <Setter Property="BorderBrush"
-                    Value="#CBD5E1"/>
+                    Value="{DynamicResource Theme.BorderStrong}"/>
 
             <Setter Property="FontSize"
                     Value="12"/>
@@ -389,6 +519,17 @@
                         </Border>
 
                         <ControlTemplate.Triggers>
+
+                            <!-- Navegação pelo teclado (Tab) -->
+                            <Trigger Property="IsKeyboardFocused"
+                                     Value="True">
+                                <Setter TargetName="ButtonBorder"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource Theme.Accent}"/>
+                                <Setter TargetName="ButtonBorder"
+                                        Property="BorderThickness"
+                                        Value="2"/>
+                            </Trigger>
 
                             <Trigger Property="IsMouseOver"
                                      Value="True">
@@ -428,10 +569,10 @@
                     Value="White"/>
 
             <Setter Property="Background"
-                    Value="#2563EB"/>
+                    Value="{DynamicResource Theme.Accent}"/>
 
             <Setter Property="BorderBrush"
-                    Value="#2563EB"/>
+                    Value="{DynamicResource Theme.Accent}"/>
 
         </Style>
 
@@ -444,7 +585,7 @@
                TargetType="Border">
 
             <Setter Property="Background"
-                    Value="#F1F5F9"/>
+                    Value="{DynamicResource Theme.SurfaceMuted}"/>
 
             <Setter Property="CornerRadius"
                     Value="4"/>
@@ -486,7 +627,7 @@
                                     Width="40"
                                     Height="22"
                                     CornerRadius="11"
-                                    Background="#CBD5E1"/>
+                                    Background="{DynamicResource Theme.BorderStrong}"/>
 
                             <Ellipse x:Name="SwitchCircle"
                                      Width="16"
@@ -499,12 +640,23 @@
 
                         <ControlTemplate.Triggers>
 
+                            <!-- Navegação pelo teclado (Tab) -->
+                            <Trigger Property="IsKeyboardFocused"
+                                     Value="True">
+                                <Setter TargetName="SwitchBackground"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource Theme.Accent}"/>
+                                <Setter TargetName="SwitchBackground"
+                                        Property="BorderThickness"
+                                        Value="2"/>
+                            </Trigger>
+
                             <Trigger Property="IsChecked"
                                      Value="True">
 
                                 <Setter TargetName="SwitchBackground"
                                         Property="Background"
-                                        Value="#2563EB"/>
+                                        Value="{DynamicResource Theme.Accent}"/>
 
                                 <Setter TargetName="SwitchCircle"
                                         Property="HorizontalAlignment"
@@ -534,10 +686,12 @@
 
         </Style>
 
+        </ResourceDictionary>
+
     </Window.Resources>
 
 
-    <Grid>
+    <Grid Background="{DynamicResource Theme.Background}">
 
         <Grid.ColumnDefinitions>
 
@@ -553,8 +707,8 @@
         <!-- ===================================================== -->
 
         <Border Grid.Column="0"
-                Background="White"
-                BorderBrush="#E2E8F0"
+                Background="{DynamicResource Theme.Surface}"
+                BorderBrush="{DynamicResource Theme.Border}"
                 BorderThickness="0,0,1,0">
 
             <Grid Margin="18">
@@ -589,7 +743,7 @@
                     <TextBlock Text="CapturaTela"
                                FontSize="17"
                                FontWeight="SemiBold"
-                               Foreground="#0F172A"
+                               Foreground="{DynamicResource Theme.TextPrimary}"
                                VerticalAlignment="Center"/>
 
                 </StackPanel>
@@ -691,18 +845,18 @@
 
                 <StackPanel Grid.Row="4">
 
-                    <Separator Background="#E2E8F0"
+                    <Separator Background="{DynamicResource Theme.Border}"
                                Margin="0,0,0,14"/>
 
                     <TextBlock Text="CapturaTela"
                                FontSize="11"
                                FontWeight="SemiBold"
-                               Foreground="#475569"/>
+                               Foreground="{DynamicResource Theme.TextSecondary}"/>
 
                     <TextBlock x:Name="SidebarVersionText"
                                Text="Versão 1.0.0"
                                FontSize="10"
-                               Foreground="#94A3B8"
+                               Foreground="{DynamicResource Theme.TextFaint}"
                                Margin="0,3,0,0"/>
 
                 </StackPanel>
@@ -761,12 +915,59 @@
                         <TextBlock Text="Nova captura"
                                    FontSize="24"
                                    FontWeight="Bold"
-                                   Foreground="#0F172A"/>
+                                   Foreground="{DynamicResource Theme.TextPrimary}"/>
 
                         <TextBlock Text="Escolha o tipo de captura."
                                    FontSize="13"
-                                   Foreground="#64748B"
+                                   Foreground="{DynamicResource Theme.TextMuted}"
                                    Margin="0,6,0,0"/>
+
+                        <!-- BOAS-VINDAS (só na primeira vez) -->
+                        <Border x:Name="WelcomeCard"
+                                Visibility="Collapsed"
+                                Margin="0,20,0,0"
+                                Padding="20,16"
+                                CornerRadius="8"
+                                Background="{DynamicResource Theme.SurfaceSubtle}"
+                                BorderBrush="{DynamicResource Theme.Accent}"
+                                BorderThickness="1">
+
+                            <Grid>
+
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel>
+
+                                    <TextBlock Text="Boas-vindas ao CapturaTela"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Theme.TextPrimary}"/>
+
+                                    <TextBlock FontSize="12"
+                                               Foreground="{DynamicResource Theme.TextSecondary}"
+                                               Margin="0,8,0,0"
+                                               TextWrapping="Wrap">
+                                        <Run Text="•  "/><Run Text="Ctrl + Shift + S" FontWeight="SemiBold"/><Run Text=" captura uma área de qualquer programa"/>
+                                        <LineBreak/>
+                                        <Run Text="•  Na seleção, clique numa janela para capturar só ela, ou use "/><Run Text="Ctrl + Shift + X" FontWeight="SemiBold"/><Run Text=" para copiar só o texto"/>
+                                        <LineBreak/>
+                                        <Run Text="•  Fechar esta janela não encerra o app: ele continua no ícone perto do relógio"/>
+                                    </TextBlock>
+
+                                </StackPanel>
+
+                                <Button Grid.Column="1"
+                                        Content="Entendi"
+                                        VerticalAlignment="Top"
+                                        Style="{StaticResource SettingsPrimaryButton}"
+                                        Click="WelcomeDismiss_Click"/>
+
+                            </Grid>
+
+                        </Border>
 
                     </StackPanel>
 
@@ -802,7 +1003,7 @@
                                     Width="3"
                                     Height="50"
                                     CornerRadius="2"
-                                    Background="#2563EB"
+                                    Background="{DynamicResource Theme.Accent}"
                                     HorizontalAlignment="Left"
                                     VerticalAlignment="Center"/>
 
@@ -812,7 +1013,7 @@
                                   Width="23"
                                   Height="23"
                                   Stretch="Uniform"
-                                  Stroke="#2563EB"
+                                  Stroke="{DynamicResource Theme.Accent}"
                                   StrokeThickness="1.7"
                                   StrokeStartLineCap="Round"
                                   StrokeEndLineCap="Round"
@@ -826,23 +1027,32 @@
                                 <TextBlock Text="Selecionar área"
                                            FontSize="16"
                                            FontWeight="SemiBold"
-                                           Foreground="#0F172A"/>
+                                           Foreground="{DynamicResource Theme.TextPrimary}"/>
 
                                 <TextBlock Text="Capture uma região específica da tela"
                                            FontSize="13"
-                                           Foreground="#64748B"
+                                           Foreground="{DynamicResource Theme.TextMuted}"
                                            Margin="0,4,0,0"
                                            TextWrapping="Wrap"/>
 
                             </StackPanel>
 
 
-                            <TextBlock Grid.Column="3"
-                                       Text="›"
+                            <StackPanel Grid.Column="3"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl" Style="{StaticResource KeyCapText}"/></Border>
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Shift" Style="{StaticResource KeyCapText}"/></Border>
+                                <Border Style="{StaticResource KeyCap}" Margin="0,0,14,0"><TextBlock Text="S" Style="{StaticResource KeyCapText}"/></Border>
+
+                            <TextBlock Text="›"
                                        FontSize="26"
                                        FontWeight="Light"
-                                       Foreground="#94A3B8"
+                                       Foreground="{DynamicResource Theme.TextFaint}"
                                        VerticalAlignment="Center"/>
+
+                            </StackPanel>
 
                         </Grid>
 
@@ -855,7 +1065,7 @@
                                Text="Outras opções"
                                FontSize="13"
                                FontWeight="SemiBold"
-                               Foreground="#334155"/>
+                               Foreground="{DynamicResource Theme.TextStrong}"/>
 
 
                     <!-- ================================================= -->
@@ -889,7 +1099,7 @@
                                       Width="22"
                                       Height="22"
                                       Stretch="Uniform"
-                                      Stroke="#475569"
+                                      Stroke="{DynamicResource Theme.TextSecondary}"
                                       StrokeThickness="1.6"
                                       StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round"
@@ -900,10 +1110,10 @@
                                     <TextBlock Text="Tela inteira"
                                                FontSize="15"
                                                FontWeight="SemiBold"
-                                               Foreground="#0F172A"/>
+                                               Foreground="{DynamicResource Theme.TextPrimary}"/>
                                     <TextBlock Text="Capture todos os monitores de uma vez"
                                                FontSize="12"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                Margin="0,5,0,0"
                                                TextWrapping="Wrap"/>
                                 </StackPanel>
@@ -925,7 +1135,7 @@
                                       Width="22"
                                       Height="22"
                                       Stretch="Uniform"
-                                      Stroke="#475569"
+                                      Stroke="{DynamicResource Theme.TextSecondary}"
                                       StrokeThickness="1.6"
                                       StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round"
@@ -936,10 +1146,10 @@
                                     <TextBlock Text="Capturar janela"
                                                FontSize="15"
                                                FontWeight="SemiBold"
-                                               Foreground="#0F172A"/>
+                                               Foreground="{DynamicResource Theme.TextPrimary}"/>
                                     <TextBlock Text="Clique na janela que deseja capturar"
                                                FontSize="12"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                Margin="0,5,0,0"
                                                TextWrapping="Wrap"/>
                                 </StackPanel>
@@ -961,7 +1171,7 @@
                                       Width="22"
                                       Height="22"
                                       Stretch="Uniform"
-                                      Stroke="#475569"
+                                      Stroke="{DynamicResource Theme.TextSecondary}"
                                       StrokeThickness="1.6"
                                       StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round"
@@ -972,12 +1182,18 @@
                                     <TextBlock Text="Capturar texto"
                                                FontSize="15"
                                                FontWeight="SemiBold"
-                                               Foreground="#0F172A"/>
-                                    <TextBlock Text="Selecione e o texto vai direto para a área de transferência (Ctrl + Shift + X)"
+                                               Foreground="{DynamicResource Theme.TextPrimary}"/>
+                                    <TextBlock Text="Selecione e o texto vai direto para a área de transferência"
                                                FontSize="12"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                Margin="0,5,0,0"
                                                TextWrapping="Wrap"/>
+                                    <StackPanel Orientation="Horizontal"
+                                                Margin="0,8,0,0">
+                                        <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl" Style="{StaticResource KeyCapText}"/></Border>
+                                        <Border Style="{StaticResource KeyCap}"><TextBlock Text="Shift" Style="{StaticResource KeyCapText}"/></Border>
+                                        <Border Style="{StaticResource KeyCap}"><TextBlock Text="X" Style="{StaticResource KeyCapText}"/></Border>
+                                    </StackPanel>
                                 </StackPanel>
                             </Grid>
                         </Button>
@@ -997,7 +1213,7 @@
                                       Width="22"
                                       Height="22"
                                       Stretch="Uniform"
-                                      Stroke="#475569"
+                                      Stroke="{DynamicResource Theme.TextSecondary}"
                                       StrokeThickness="1.6"
                                       StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round"
@@ -1008,10 +1224,10 @@
                                     <TextBlock Text="Repetir última área"
                                                FontSize="15"
                                                FontWeight="SemiBold"
-                                               Foreground="#0F172A"/>
+                                               Foreground="{DynamicResource Theme.TextPrimary}"/>
                                     <TextBlock Text="Captura de novo a mesma região da tela"
                                                FontSize="12"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                Margin="0,5,0,0"
                                                TextWrapping="Wrap"/>
                                 </StackPanel>
@@ -1031,7 +1247,7 @@
                         <TextBlock Text="Capturas recentes"
                                    FontSize="13"
                                    FontWeight="SemiBold"
-                                   Foreground="#334155"
+                                   Foreground="{DynamicResource Theme.TextStrong}"
                                    VerticalAlignment="Center"/>
 
                         <Button Content="Ver todas"
@@ -1046,8 +1262,8 @@
                             Margin="0,40,0,0"
                             MinHeight="150"
                             Padding="16,16,4,4"
-                            Background="White"
-                            BorderBrush="#E2E8F0"
+                            Background="{DynamicResource Theme.Surface}"
+                            BorderBrush="{DynamicResource Theme.Border}"
                             BorderThickness="1"
                             CornerRadius="8">
 
@@ -1063,7 +1279,7 @@
                                       Width="22"
                                       Height="22"
                                       Stretch="Uniform"
-                                      Stroke="#94A3B8"
+                                      Stroke="{DynamicResource Theme.TextFaint}"
                                       StrokeThickness="1.5"
                                       StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round"
@@ -1071,12 +1287,12 @@
                                 <TextBlock Text="Nenhuma captura recente"
                                            FontSize="13"
                                            FontWeight="SemiBold"
-                                           Foreground="#475569"
+                                           Foreground="{DynamicResource Theme.TextSecondary}"
                                            HorizontalAlignment="Center"
                                            Margin="0,12,0,0"/>
                                 <TextBlock Text="Suas capturas aparecem aqui. Clique em uma para abrir no editor."
                                            FontSize="11"
-                                           Foreground="#94A3B8"
+                                           Foreground="{DynamicResource Theme.TextFaint}"
                                            TextAlignment="Center"
                                            Margin="0,4,0,0"/>
                             </StackPanel>
@@ -1109,11 +1325,11 @@
                             <TextBlock Text="Histórico"
                                        FontSize="24"
                                        FontWeight="Bold"
-                                       Foreground="#0F172A"/>
+                                       Foreground="{DynamicResource Theme.TextPrimary}"/>
 
                             <TextBlock x:Name="HistoryCountText"
                                        FontSize="13"
-                                       Foreground="#64748B"
+                                       Foreground="{DynamicResource Theme.TextMuted}"
                                        Margin="0,6,0,0"/>
 
                         </StackPanel>
@@ -1136,7 +1352,7 @@
 
                     <TextBlock Text="Clique para abrir no editor. Botão direito: copiar, fixar na tela, mostrar na pasta ou excluir."
                                FontSize="12"
-                               Foreground="#64748B"
+                               Foreground="{DynamicResource Theme.TextMuted}"
                                TextWrapping="Wrap"
                                Margin="0,0,0,16"/>
 
@@ -1147,7 +1363,7 @@
                         <TextBlock x:Name="HistoryEmptyState"
                                    Text="Nenhuma captura no histórico."
                                    FontSize="13"
-                                   Foreground="#94A3B8"
+                                   Foreground="{DynamicResource Theme.TextFaint}"
                                    Margin="0,30,0,0"
                                    HorizontalAlignment="Center"/>
 
@@ -1176,11 +1392,11 @@
                     <TextBlock Text="Configurações"
                                FontSize="24"
                                FontWeight="Bold"
-                               Foreground="#0F172A"/>
+                               Foreground="{DynamicResource Theme.TextPrimary}"/>
 
                     <TextBlock Text="Personalize o comportamento do CapturaTela."
                                FontSize="13"
-                               Foreground="#64748B"
+                               Foreground="{DynamicResource Theme.TextMuted}"
                                Margin="0,6,0,30"/>
 
 
@@ -1196,11 +1412,11 @@
                             <TextBlock Text="Geral"
                                        FontSize="15"
                                        FontWeight="SemiBold"
-                                       Foreground="#0F172A"/>
+                                       Foreground="{DynamicResource Theme.TextPrimary}"/>
 
                             <TextBlock Text="Configure o comportamento do aplicativo."
                                        FontSize="12"
-                                       Foreground="#64748B"
+                                       Foreground="{DynamicResource Theme.TextMuted}"
                                        Margin="0,4,0,22"/>
 
 
@@ -1220,11 +1436,11 @@
                                     <TextBlock Text="Iniciar com o Windows"
                                                FontSize="13"
                                                FontWeight="SemiBold"
-                                               Foreground="#334155"/>
+                                               Foreground="{DynamicResource Theme.TextStrong}"/>
 
                                     <TextBlock Text="Inicie o CapturaTela em segundo plano ao entrar no Windows"
                                                FontSize="11"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                Margin="0,4,0,0"/>
 
                                 </StackPanel>
@@ -1241,7 +1457,7 @@
                             <TextBlock x:Name="StartupStatusText"
                                        Text="Verificando..."
                                        FontSize="11"
-                                       Foreground="#64748B"
+                                       Foreground="{DynamicResource Theme.TextMuted}"
                                        Margin="0,18,0,0"/>
 
                         </StackPanel>
@@ -1261,11 +1477,11 @@
                             <TextBlock Text="Atualizações"
                                        FontSize="15"
                                        FontWeight="SemiBold"
-                                       Foreground="#0F172A"/>
+                                       Foreground="{DynamicResource Theme.TextPrimary}"/>
 
                             <TextBlock Text="O CapturaTela procura novas versões no GitHub ao abrir e a cada 6 horas."
                                        FontSize="12"
-                                       Foreground="#64748B"
+                                       Foreground="{DynamicResource Theme.TextMuted}"
                                        TextWrapping="Wrap"
                                        Margin="0,4,0,22"/>
 
@@ -1287,12 +1503,12 @@
                                                Text="Versão instalada: 1.0.0"
                                                FontSize="13"
                                                FontWeight="SemiBold"
-                                               Foreground="#334155"/>
+                                               Foreground="{DynamicResource Theme.TextStrong}"/>
 
                                     <TextBlock x:Name="UpdateStatusText"
                                                Text="Ainda não verificado"
                                                FontSize="11"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                TextWrapping="Wrap"
                                                Margin="0,4,12,0"/>
 
@@ -1338,11 +1554,11 @@
                             <TextBlock Text="Atalhos"
                                        FontSize="15"
                                        FontWeight="SemiBold"
-                                       Foreground="#0F172A"/>
+                                       Foreground="{DynamicResource Theme.TextPrimary}"/>
 
                             <TextBlock Text="Execute uma captura sem abrir a janela principal."
                                        FontSize="12"
-                                       Foreground="#64748B"
+                                       Foreground="{DynamicResource Theme.TextMuted}"
                                        Margin="0,4,0,22"/>
 
 
@@ -1364,11 +1580,11 @@
                                     <TextBlock Text="Atalho global"
                                                FontSize="13"
                                                FontWeight="SemiBold"
-                                               Foreground="#334155"/>
+                                               Foreground="{DynamicResource Theme.TextStrong}"/>
 
                                     <TextBlock Text="Funciona enquanto o CapturaTela estiver em execução"
                                                FontSize="11"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                Margin="0,4,0,0"/>
 
                                 </StackPanel>
@@ -1383,7 +1599,7 @@
 
 
                             <Separator Margin="0,20"
-                                       Background="#E2E8F0"/>
+                                       Background="{DynamicResource Theme.Border}"/>
 
 
                             <!-- TECLAS -->
@@ -1404,11 +1620,11 @@
                                     <TextBlock Text="Selecionar área"
                                                FontSize="13"
                                                FontWeight="SemiBold"
-                                               Foreground="#334155"/>
+                                               Foreground="{DynamicResource Theme.TextStrong}"/>
 
                                     <TextBlock Text="Atalho utilizado para iniciar uma captura"
                                                FontSize="11"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                Margin="0,4,0,0"/>
 
                                 </StackPanel>
@@ -1419,8 +1635,8 @@
                                             VerticalAlignment="Center">
 
 
-                                    <Border Background="#F8FAFC"
-                                            BorderBrush="#CBD5E1"
+                                    <Border Background="{DynamicResource Theme.SurfaceSubtle}"
+                                            BorderBrush="{DynamicResource Theme.BorderStrong}"
                                             BorderThickness="1"
                                             CornerRadius="5"
                                             Padding="9,5">
@@ -1428,19 +1644,19 @@
                                         <TextBlock Text="Ctrl"
                                                    FontSize="11"
                                                    FontWeight="SemiBold"
-                                                   Foreground="#334155"/>
+                                                   Foreground="{DynamicResource Theme.TextStrong}"/>
 
                                     </Border>
 
 
                                     <TextBlock Text="+"
                                                Margin="6,0"
-                                               Foreground="#94A3B8"
+                                               Foreground="{DynamicResource Theme.TextFaint}"
                                                VerticalAlignment="Center"/>
 
 
-                                    <Border Background="#F8FAFC"
-                                            BorderBrush="#CBD5E1"
+                                    <Border Background="{DynamicResource Theme.SurfaceSubtle}"
+                                            BorderBrush="{DynamicResource Theme.BorderStrong}"
                                             BorderThickness="1"
                                             CornerRadius="5"
                                             Padding="9,5">
@@ -1448,19 +1664,19 @@
                                         <TextBlock Text="Shift"
                                                    FontSize="11"
                                                    FontWeight="SemiBold"
-                                                   Foreground="#334155"/>
+                                                   Foreground="{DynamicResource Theme.TextStrong}"/>
 
                                     </Border>
 
 
                                     <TextBlock Text="+"
                                                Margin="6,0"
-                                               Foreground="#94A3B8"
+                                               Foreground="{DynamicResource Theme.TextFaint}"
                                                VerticalAlignment="Center"/>
 
 
-                                    <Border Background="#F8FAFC"
-                                            BorderBrush="#CBD5E1"
+                                    <Border Background="{DynamicResource Theme.SurfaceSubtle}"
+                                            BorderBrush="{DynamicResource Theme.BorderStrong}"
                                             BorderThickness="1"
                                             CornerRadius="5"
                                             Padding="9,5">
@@ -1468,7 +1684,7 @@
                                         <TextBlock Text="S"
                                                    FontSize="11"
                                                    FontWeight="SemiBold"
-                                                   Foreground="#334155"/>
+                                                   Foreground="{DynamicResource Theme.TextStrong}"/>
 
                                     </Border>
 
@@ -1478,20 +1694,20 @@
 
 
                             <!-- OUTROS ATALHOS -->
-                            <Border Background="#F8FAFC"
-                                    BorderBrush="#E2E8F0"
+                            <Border Background="{DynamicResource Theme.SurfaceSubtle}"
+                                    BorderBrush="{DynamicResource Theme.Border}"
                                     BorderThickness="1"
                                     CornerRadius="6"
                                     Padding="12,10"
                                     Margin="0,16,0,0">
                                 <StackPanel>
                                     <TextBlock FontSize="12"
-                                               Foreground="#334155">
+                                               Foreground="{DynamicResource Theme.TextStrong}">
                                         <Run Text="Ctrl + Shift + X" FontWeight="SemiBold"/>
                                         <Run Text="  captura só o texto (vai direto para a área de transferência)"/>
                                     </TextBlock>
                                     <TextBlock FontSize="11"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                Margin="0,4,0,0"
                                                Text="Pela bandeja também: Capturar texto e Repetir última área."/>
                                 </StackPanel>
@@ -1508,7 +1724,7 @@
                                 <Border Width="16"
                                         Height="16"
                                         CornerRadius="8"
-                                        Background="#DCFCE7"
+                                        Background="{DynamicResource Theme.SuccessBg}"
                                         VerticalAlignment="Center">
 
                                     <Path x:Name="HotkeyStatusIcon"
@@ -1516,7 +1732,7 @@
                                           Width="9"
                                           Height="9"
                                           Stretch="Uniform"
-                                          Stroke="#16A34A"
+                                          Stroke="{DynamicResource Theme.SuccessIcon}"
                                           StrokeThickness="2.2"
                                           StrokeStartLineCap="Round"
                                           StrokeEndLineCap="Round"
@@ -1527,7 +1743,7 @@
                                 <TextBlock x:Name="HotkeyStatusText"
                                            Text="Atalho registrado"
                                            FontSize="11"
-                                           Foreground="#64748B"
+                                           Foreground="{DynamicResource Theme.TextMuted}"
                                            VerticalAlignment="Center"
                                            Margin="8,0,0,0"/>
 
@@ -1550,11 +1766,11 @@
                             <TextBlock Text="Captura"
                                        FontSize="15"
                                        FontWeight="SemiBold"
-                                       Foreground="#0F172A"/>
+                                       Foreground="{DynamicResource Theme.TextPrimary}"/>
 
                             <TextBlock Text="Defina o comportamento das novas capturas."
                                        FontSize="12"
-                                       Foreground="#64748B"
+                                       Foreground="{DynamicResource Theme.TextMuted}"
                                        Margin="0,4,0,22"/>
 
 
@@ -1567,10 +1783,10 @@
                                     <TextBlock Text="Abrir editor após capturar"
                                                FontSize="13"
                                                FontWeight="SemiBold"
-                                               Foreground="#334155"/>
+                                               Foreground="{DynamicResource Theme.TextStrong}"/>
                                     <TextBlock Text="Desligado: aparece um aviso no canto com Editar, Salvar, Copiar texto e Fixar"
                                                FontSize="11"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                TextWrapping="Wrap"
                                                Margin="0,4,12,0"/>
                                 </StackPanel>
@@ -1588,10 +1804,10 @@
                                     <TextBlock Text="Salvar automaticamente"
                                                FontSize="13"
                                                FontWeight="SemiBold"
-                                               Foreground="#334155"/>
+                                               Foreground="{DynamicResource Theme.TextStrong}"/>
                                     <TextBlock Text="Cada captura finalizada é salva na pasta abaixo (com as máscaras aplicadas, quando editada)"
                                                FontSize="11"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                TextWrapping="Wrap"
                                                Margin="0,4,12,0"/>
                                 </StackPanel>
@@ -1608,7 +1824,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="AutoSaveFolderText"
                                            FontSize="11"
-                                           Foreground="#475569"
+                                           Foreground="{DynamicResource Theme.TextSecondary}"
                                            TextTrimming="CharacterEllipsis"
                                            VerticalAlignment="Center"/>
                                 <ComboBox x:Name="AutoSaveFormatComboBox"
@@ -1633,10 +1849,10 @@
                                     <TextBlock Text="Guardar histórico"
                                                FontSize="13"
                                                FontWeight="SemiBold"
-                                               Foreground="#334155"/>
+                                               Foreground="{DynamicResource Theme.TextStrong}"/>
                                     <TextBlock Text="Mantém as últimas 30 capturas neste computador, na aba Histórico"
                                                FontSize="11"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                TextWrapping="Wrap"
                                                Margin="0,4,12,0"/>
                                 </StackPanel>
@@ -1672,14 +1888,25 @@
 
                                 <StackPanel>
 
-                                    <TextBlock Text="Marca d'água"
-                                               FontSize="15"
-                                               FontWeight="SemiBold"
-                                               Foreground="#0F172A"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Marca d'água"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Theme.TextPrimary}"
+                                                   VerticalAlignment="Center"/>
+                                        <Border Style="{StaticResource SoonBadge}"
+                                                Margin="8,0,0,0"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="EM BREVE"
+                                                       FontSize="9"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource Theme.TextMuted}"/>
+                                        </Border>
+                                    </StackPanel>
 
                                     <TextBlock Text="Adicione informações de contexto à captura."
                                                FontSize="12"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                Margin="0,4,0,0"/>
 
                                 </StackPanel>
@@ -1688,13 +1915,14 @@
                                 <CheckBox Grid.Column="1"
                                           Style="{StaticResource ToggleSwitch}"
                                           IsEnabled="False"
+                                          ToolTip="Disponível em uma próxima versão"
                                           VerticalAlignment="Center"/>
 
                             </Grid>
 
 
-                            <Border Background="#F8FAFC"
-                                    BorderBrush="#E2E8F0"
+                            <Border Background="{DynamicResource Theme.SurfaceSubtle}"
+                                    BorderBrush="{DynamicResource Theme.Border}"
                                     BorderThickness="1"
                                     CornerRadius="6"
                                     Padding="14"
@@ -1704,17 +1932,17 @@
 
                                     <TextBlock Text="Exemplo"
                                                FontSize="10"
-                                               Foreground="#94A3B8"
+                                               Foreground="{DynamicResource Theme.TextFaint}"
                                                Margin="0,0,0,7"/>
 
                                     <TextBlock Text="14/09/2026  16:15:24"
                                                FontSize="12"
                                                FontWeight="SemiBold"
-                                               Foreground="#334155"/>
+                                               Foreground="{DynamicResource Theme.TextStrong}"/>
 
                                     <TextBlock Text="Google Chrome • github.com"
                                                FontSize="11"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource Theme.TextMuted}"
                                                Margin="0,3,0,0"/>
 
                                 </StackPanel>

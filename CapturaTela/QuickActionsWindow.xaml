@@ -1,4 +1,4 @@
-<Window x:Class="CapturaTela.QuickActionsWindow"
+﻿<Window x:Class="CapturaTela.QuickActionsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="CapturaTela"
@@ -122,6 +122,7 @@
 
                 <Button Content="✕"
                         ToolTip="Fechar"
+                        AutomationProperties.Name="Fechar"
                         HorizontalAlignment="Right"
                         Style="{StaticResource QuickButton}"
                         Background="Transparent"

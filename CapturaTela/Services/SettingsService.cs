@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text.Json;
 
@@ -44,6 +44,19 @@ namespace CapturaTela.Services
 
         // "png" ou "jpg" (último formato escolhido ao salvar)
         public string LastSaveFormat { get; set; } = "png";
+
+        public int TextSizeIndex { get; set; } = 2;
+
+        public bool TextBold { get; set; } = true;
+
+
+        // ---------------- Interface ----------------
+
+        // Lupa na seleção de área (tecla L alterna)
+        public bool ShowMagnifier { get; set; } = true;
+
+        // Cartão de boas-vindas já foi dispensado
+        public bool OnboardingDone { get; set; }
     }
 
 

@@ -164,15 +164,45 @@
 
                 <StackPanel Orientation="Horizontal">
 
-                    <Button Content="Cancelar"
+                    <Button Content="✕"
                             ToolTip="Cancelar (Esc)"
+                            AutomationProperties.Name="Cancelar"
                             Style="{StaticResource OverlayButton}"
                             Margin="0"
                             Click="CancelButton_Click"/>
 
+                    <Border Width="1"
+                            Margin="6,4,2,4"
+                            Background="#3A3F4B"/>
+
+                    <!-- Ações diretas: resolvem sem abrir o editor -->
+                    <Button Content="Copiar"
+                            Tag="Copy"
+                            ToolTip="Copiar e pronto (C)"
+                            Style="{StaticResource OverlayButton}"
+                            Click="ActionButton_Click"/>
+
+                    <Button Content="Salvar"
+                            Tag="Save"
+                            ToolTip="Salvar como PNG ou JPG (S)"
+                            Style="{StaticResource OverlayButton}"
+                            Click="ActionButton_Click"/>
+
+                    <Button Content="Texto"
+                            Tag="Text"
+                            ToolTip="Copiar o texto da área (OCR) (T)"
+                            Style="{StaticResource OverlayButton}"
+                            Click="ActionButton_Click"/>
+
+                    <Button Content="Fixar"
+                            Tag="Pin"
+                            ToolTip="Deixar por cima das outras janelas (F)"
+                            Style="{StaticResource OverlayButton}"
+                            Click="ActionButton_Click"/>
+
                     <Button x:Name="ConfirmButton"
                             Content="✓  Capturar"
-                            ToolTip="Capturar a área (Enter ou duplo clique)"
+                            ToolTip="Capturar (Enter ou duplo clique)"
                             Style="{StaticResource OverlayButton}"
                             Background="#5B5FEF"
                             Foreground="White"

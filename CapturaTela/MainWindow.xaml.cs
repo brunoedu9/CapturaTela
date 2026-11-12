@@ -21,7 +21,23 @@ namespace CapturaTela
 
             InitializeCaptureSettings();
 
+            WelcomeCard.Visibility =
+                SettingsService.Current.OnboardingDone
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+
             Loaded += (_, _) => RefreshHistory();
+        }
+
+
+        private void WelcomeDismiss_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            WelcomeCard.Visibility = Visibility.Collapsed;
+
+            SettingsService.Current.OnboardingDone = true;
+            SettingsService.Save();
         }
 
 
@@ -261,6 +277,7 @@ namespace CapturaTela
 
             BitmapSource? image = null;
             Int32Rect? area = null;
+            OverlayAction action = OverlayAction.Capture;
 
             switch (mode)
             {
@@ -284,13 +301,13 @@ namespace CapturaTela
                     }
 
                     // Sem área anterior (ou fora da tela): seleção normal
-                    (image, area) = SelectArea(desktop, bounds, targets, CaptureMode.Area);
+                    (image, area, action) = SelectArea(desktop, bounds, targets, CaptureMode.Area);
                     break;
 
 
                 default:
 
-                    (image, area) = SelectArea(desktop, bounds, targets, mode);
+                    (image, area, action) = SelectArea(desktop, bounds, targets, mode);
                     break;
             }
 
@@ -306,10 +323,37 @@ namespace CapturaTela
                 SettingsService.Save();
             }
 
-            if (mode == CaptureMode.Text)
+            if (mode == CaptureMode.Text || action == OverlayAction.Text)
             {
                 await CopyTextAsync(image);
                 return;
+            }
+
+            // Ações diretas da barra da seleção
+            switch (action)
+            {
+                case OverlayAction.Copy:
+
+                    // Escolhido pelo usuário: pode entrar no histórico do Win + V
+                    ClipboardHelper.SetImage(image, excludeFromHistory: false);
+                    CaptureCompleted(image);
+                    return;
+
+
+                case OverlayAction.Save:
+
+                    ClipboardHelper.SetImage(image, excludeFromHistory: true);
+                    SaveWithDialog(image);
+                    CaptureCompleted(image);
+                    return;
+
+
+                case OverlayAction.Pin:
+
+                    ClipboardHelper.SetImage(image, excludeFromHistory: true);
+                    PinWindow.Pin(image, area);
+                    CaptureCompleted(image);
+                    return;
             }
 
             // Cópia imediata (fora do histórico do Win + V: ainda
@@ -340,7 +384,7 @@ namespace CapturaTela
         }
 
 
-        private static (BitmapSource? Image, Int32Rect? Area) SelectArea(
+        private static (BitmapSource? Image, Int32Rect? Area, OverlayAction Action) SelectArea(
             BitmapSource desktop,
             Int32Rect bounds,
             List<CaptureTarget> targets,
@@ -366,9 +410,50 @@ namespace CapturaTela
                 };
 
             if (overlay.ShowDialog() == true && overlay.SelectedImage != null)
-                return (overlay.SelectedImage, overlay.SelectedArea);
+                return (overlay.SelectedImage, overlay.SelectedArea, overlay.SelectedAction);
 
-            return (null, null);
+            return (null, null, OverlayAction.Capture);
+        }
+
+
+        private static void SaveWithDialog(
+            BitmapSource image)
+        {
+            AppSettings settings =
+                SettingsService.Current;
+
+            string extension =
+                settings.LastSaveFormat == "jpg" ? "jpg" : "png";
+
+            Microsoft.Win32.SaveFileDialog dialog =
+                new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "Salvar captura",
+                    Filter = "Imagem PNG (*.png)|*.png|Imagem JPG (*.jpg)|*.jpg",
+                    FilterIndex = extension == "jpg" ? 2 : 1,
+                    FileName = ImageStore.DefaultFileName(extension)
+                };
+
+            if (!string.IsNullOrWhiteSpace(settings.LastSaveFolder) && Directory.Exists(settings.LastSaveFolder))
+                dialog.InitialDirectory = settings.LastSaveFolder;
+
+            if (dialog.ShowDialog() != true)
+                return;
+
+            try
+            {
+                ImageStore.Save(image, dialog.FileName);
+
+                settings.LastSaveFolder = Path.GetDirectoryName(dialog.FileName);
+                settings.LastSaveFormat = dialog.FilterIndex == 2 ? "jpg" : "png";
+                SettingsService.Save();
+
+                (Application.Current as App)?.Notify("Captura salva", Path.GetFileName(dialog.FileName));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Não foi possível salvar a imagem.\n\n" + ex.Message, "CapturaTela", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
 
@@ -497,24 +582,130 @@ namespace CapturaTela
                     continue;
                 }
 
+                DateTime created =
+                    File.GetCreationTime(file);
+
+                // Miniatura + data embaixo + ações ao passar o mouse
+                Grid content = new Grid();
+
+                content.Children.Add(
+                    new Image
+                    {
+                        Source = thumbnail,
+                        Stretch = Stretch.UniformToFill
+                    });
+
+                content.Children.Add(
+                    new Border
+                    {
+                        VerticalAlignment = VerticalAlignment.Bottom,
+                        Background = new SolidColorBrush(Color.FromArgb(205, 15, 17, 21)),
+                        Padding = new Thickness(7, 3, 7, 3),
+                        Child = new TextBlock
+                        {
+                            Text = RelativeTime(created),
+                            Foreground = Brushes.White,
+                            FontSize = 11
+                        }
+                    });
+
+                StackPanel actions =
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        Margin = new Thickness(0, 5, 5, 0),
+                        Visibility = Visibility.Collapsed
+                    };
+
+                actions.Children.Add(ThumbAction("Copiar", () =>
+                {
+                    if (TryLoad(file) is BitmapSource image)
+                        ClipboardHelper.SetImage(image, excludeFromHistory: false);
+                }));
+
+                actions.Children.Add(ThumbAction("Fixar", () =>
+                {
+                    if (TryLoad(file) is BitmapSource image)
+                        PinWindow.Pin(image);
+                }));
+
+                actions.Children.Add(ThumbAction("Excluir", () =>
+                {
+                    ImageStore.DeleteFromHistory(file);
+                    RefreshHistory();
+                }));
+
+                content.Children.Add(actions);
+
                 Button button =
                     new Button
                     {
                         Style = (Style)FindResource("HistoryThumbnail"),
                         Tag = file,
-                        ToolTip = $"{File.GetCreationTime(file):dd/MM/yyyy HH:mm:ss}\nClique para abrir no editor",
-                        Content = new Image
-                        {
-                            Source = thumbnail,
-                            Stretch = Stretch.UniformToFill
-                        },
+                        ToolTip = $"{created:dd/MM/yyyy HH:mm:ss}\nClique para abrir no editor",
+                        Content = content,
                         ContextMenu = CreateHistoryMenu(file)
                     };
+
+                System.Windows.Automation.AutomationProperties.SetName(
+                    button,
+                    $"Captura de {created:dd/MM/yyyy HH:mm}");
+
+                button.MouseEnter += (_, _) => actions.Visibility = Visibility.Visible;
+                button.MouseLeave += (_, _) => actions.Visibility = Visibility.Collapsed;
+                button.GotKeyboardFocus += (_, _) => actions.Visibility = Visibility.Visible;
+                button.LostKeyboardFocus += (_, _) => actions.Visibility = Visibility.Collapsed;
 
                 button.Click += (_, _) => OpenFromHistory(file);
 
                 panel.Children.Add(button);
             }
+        }
+
+
+        private Button ThumbAction(
+            string text,
+            Action action)
+        {
+            Button button =
+                new Button
+                {
+                    Content = text,
+                    Style = (Style)FindResource("ThumbActionButton")
+                };
+
+            button.Click +=
+                (_, e) =>
+                {
+                    e.Handled = true;
+                    action();
+                };
+
+            return button;
+        }
+
+
+        private static string RelativeTime(
+            DateTime time)
+        {
+            TimeSpan age =
+                DateTime.Now - time;
+
+            if (age.TotalMinutes < 1)
+                return "agora";
+
+            if (age.TotalMinutes < 60)
+                return $"há {(int)age.TotalMinutes} min";
+
+            if (time.Date == DateTime.Today)
+                return $"hoje {time:HH:mm}";
+
+            if (time.Date == DateTime.Today.AddDays(-1))
+                return $"ontem {time:HH:mm}";
+
+            return $"{time:dd/MM HH:mm}";
         }
 
 
@@ -648,7 +839,7 @@ namespace CapturaTela
         private static void CloseOpenEditors()
         {
             foreach (EditorWindow editor in Application.Current.Windows.OfType<EditorWindow>().ToList())
-                editor.Close();
+                editor.CloseWithoutPrompt();
         }
 
 

@@ -29,6 +29,18 @@ namespace CapturaTela
      * em pixels físicos (SetWindowPos), o que mantém tudo alinhado
      * mesmo com monitores em escalas diferentes.
      */
+    /// <summary>O que fazer com a área escolhida.</summary>
+    public enum OverlayAction
+    {
+        // Fluxo normal: editor (ou ações rápidas)
+        Capture,
+        Copy,
+        Save,
+        Text,
+        Pin
+    }
+
+
     public partial class CaptureOverlay : Window
     {
         private enum Mode
@@ -101,6 +113,12 @@ namespace CapturaTela
         /// <summary>Área escolhida, em coordenadas absolutas da tela.</summary>
         public Int32Rect SelectedArea { get; private set; }
 
+        /// <summary>Ação escolhida na barra da seleção.</summary>
+        public OverlayAction SelectedAction { get; private set; } = OverlayAction.Capture;
+
+        private bool _showMagnifier =
+            SettingsService.Current.ShowMagnifier;
+
 
         public CaptureOverlay(
             BitmapSource desktop,
@@ -118,7 +136,7 @@ namespace CapturaTela
 
             _baseInstruction =
                 instruction ??
-                "Arraste para selecionar   •   clique para capturar a janela   •   Esc cancela";
+                "Arraste para selecionar   •   clique para capturar a janela   •   L esconde a lupa   •   Esc cancela";
 
             DesktopImage.Source =
                 _desktop;
@@ -460,6 +478,20 @@ namespace CapturaTela
                     e.Handled = true;
                     return;
 
+                case Key.L:
+                    // Liga/desliga a lupa (fica lembrado)
+                    _showMagnifier = !_showMagnifier;
+                    SettingsService.Current.ShowMagnifier = _showMagnifier;
+                    SettingsService.Save();
+
+                    if (_showMagnifier)
+                        UpdateMagnifier(ClampPoint(Mouse.GetPosition(OverlayCanvas)));
+                    else
+                        Magnifier.Visibility = Visibility.Collapsed;
+
+                    e.Handled = true;
+                    return;
+
                 case Key.Enter:
                     if (!_selection.IsEmpty)
                         Confirm();
@@ -469,6 +501,27 @@ namespace CapturaTela
 
             if (_selection.IsEmpty || _mode != Mode.Adjusting)
                 return;
+
+            // Atalhos das ações da barra
+            if (Keyboard.Modifiers == ModifierKeys.None)
+            {
+                OverlayAction? action =
+                    e.Key switch
+                    {
+                        Key.C => OverlayAction.Copy,
+                        Key.S => OverlayAction.Save,
+                        Key.T => OverlayAction.Text,
+                        Key.F => OverlayAction.Pin,
+                        _ => null
+                    };
+
+                if (action is OverlayAction chosen)
+                {
+                    Confirm(chosen);
+                    e.Handled = true;
+                    return;
+                }
+            }
 
             // Setas: move 1 pixel; Shift + setas: redimensiona
             double dx = 1 / ScaleX;
@@ -523,6 +576,20 @@ namespace CapturaTela
         }
 
 
+        private void ActionButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (
+                sender is Button button &&
+                Enum.TryParse(button.Tag?.ToString(), out OverlayAction action)
+            )
+            {
+                Confirm(action);
+            }
+        }
+
+
         private void CancelButton_Click(
             object sender,
             RoutedEventArgs e)
@@ -531,10 +598,13 @@ namespace CapturaTela
         }
 
 
-        private void Confirm()
+        private void Confirm(
+            OverlayAction action = OverlayAction.Capture)
         {
             if (_selection.IsEmpty)
                 return;
+
+            SelectedAction = action;
 
             try
             {
@@ -953,6 +1023,12 @@ namespace CapturaTela
         private void UpdateMagnifier(
             Point point)
         {
+            if (!_showMagnifier)
+            {
+                Magnifier.Visibility = Visibility.Collapsed;
+                return;
+            }
+
             int centerX = (int)Math.Floor(point.X * ScaleX);
             int centerY = (int)Math.Floor(point.Y * ScaleY);
 

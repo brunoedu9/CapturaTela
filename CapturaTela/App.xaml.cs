@@ -90,8 +90,21 @@ namespace CapturaTela
                 return;
             }
 
+            // Cores da janela principal conforme o tema do Windows
+            ThemeService.Apply(Resources);
+
             _mainWindow =
                 new MainWindow();
+
+            ThemeService.ApplyTitleBar(_mainWindow);
+
+            ThemeService.Watch(
+                this,
+                () =>
+                {
+                    if (_mainWindow != null)
+                        ThemeService.ApplyTitleBar(_mainWindow);
+                });
 
             MainWindow =
                 _mainWindow;
@@ -1024,10 +1037,8 @@ namespace CapturaTela
         private static Brush CreateBrush(
             string color)
         {
-            return (Brush)new BrushConverter()
-                .ConvertFromString(
-                    color
-                )!;
+            // Ajusta verde/âmbar/cinza para o tema escuro
+            return ThemeService.StatusBrush(color);
         }
 
         // =========================================================

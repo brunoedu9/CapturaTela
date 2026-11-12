@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -39,6 +39,54 @@ namespace CapturaTela.Services
 
             window.SourceInitialized +=
                 (_, _) => ApplyToHandle(window, captionColor);
+        }
+
+
+        /// <summary>
+        /// Define a barra de título como escura ou clara (padrão do
+        /// Windows). Pode ser chamado de novo quando o tema mudar.
+        /// </summary>
+        public static void SetMode(
+            Window window,
+            bool dark,
+            Color? captionColor = null)
+        {
+            void Run()
+            {
+                try
+                {
+                    IntPtr handle =
+                        new WindowInteropHelper(window).Handle;
+
+                    int enabled = dark ? 1 : 0;
+
+                    if (DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkMode, ref enabled, sizeof(int)) != 0)
+                        DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkModeOld, ref enabled, sizeof(int));
+
+                    // Sem cor definida: volta à cor padrão do Windows
+                    int caption =
+                        captionColor is Color color
+                            ? ToColorRef(color)
+                            : unchecked((int)0xFFFFFFFF);
+
+                    int text =
+                        captionColor != null
+                            ? ToColorRef(Color.FromRgb(230, 232, 236))
+                            : unchecked((int)0xFFFFFFFF);
+
+                    DwmSetWindowAttribute(handle, DwmwaCaptionColor, ref caption, sizeof(int));
+                    DwmSetWindowAttribute(handle, DwmwaTextColor, ref text, sizeof(int));
+                }
+                catch
+                {
+                    // Puramente visual
+                }
+            }
+
+            if (new WindowInteropHelper(window).Handle != IntPtr.Zero)
+                Run();
+            else
+                window.SourceInitialized += (_, _) => Run();
         }
 
 

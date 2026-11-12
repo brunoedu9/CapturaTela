@@ -12,7 +12,7 @@ e extraia o texto da imagem — tudo localmente, sem internet.
 ![Windows](https://img.shields.io/badge/Windows-10%202004%2B%20%7C%2011-0078D4?logo=windows&logoColor=white)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
 ![WPF](https://img.shields.io/badge/UI-WPF-5C2D91)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.1.0-2563EB)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.2.0-2563EB)
 
 </div>
 
@@ -54,6 +54,7 @@ para a área de transferência e aberta no editor.
 | Recurso | Descrição |
 |---|---|
 | **Selecionar área** | Arraste para selecionar; depois **ajuste pelas alças**, mova a área ou use as setas do teclado. Confirme com `Enter`, duplo clique ou *Capturar* |
+| **Ações na seleção** | Direto na barra da seleção: *Copiar*, *Salvar*, *Texto* e *Fixar* — sem passar pelo editor |
 | **Lupa** | Mostra os pixels sob o cursor, a posição exata e a cor, para acertar bordas |
 | **Capturar janela** | Passe o mouse: a janela sob o cursor fica destacada; um clique captura só ela |
 | **Capturar texto** | `Ctrl + Shift + X`: selecione e o texto (OCR) vai direto para a área de transferência |
@@ -68,6 +69,7 @@ para a área de transferência e aberta no editor.
 | **Instância única** | Abrir o app de novo só traz a janela existente — nunca duas cópias |
 | **Vários monitores** | DPI por monitor: funciona certo mesmo com escalas diferentes (ex.: 150% e 100%) |
 | **Atualização automática** | Procura novas versões no GitHub, baixa em segundo plano e instala ao reiniciar |
+| **Tema claro/escuro** | A janela principal acompanha o tema do Windows, inclusive se ele mudar com o app aberto |
 
 ### Editor
 
@@ -77,7 +79,8 @@ para a área de transferência e aberta no editor.
 | **Privacidade** | **Ocultar** (tarja de cor sólida), **Mascarar** (mosaico em 4 níveis) e **Mascarar dados**: encontra CPF, CNPJ, e-mail, telefone e cartão no texto e aplica o mosaico sozinho |
 | **Imagem** | **Recortar** (não destrutivo, com *Desfazer recorte*) e **Zoom** (botões, `Ctrl + roda do mouse` e *Ajustar*) |
 | **Cor** | Paleta, seletor completo (HSV), código hex/RGB, cores recentes e **conta-gotas** com lupa pixel a pixel |
-| **Edição** | Desfazer, Refazer e Limpar, com atalhos de teclado para tudo |
+| **Edição** | **Selecionar** para mover ou apagar marcações; Desfazer/Refazer para tudo (inclusive mover, apagar, limpar e recortar) |
+| **Texto** | Tamanho da fonte e negrito |
 | **Exportar** | Copiar, Fixar, Salvar (PNG ou JPG) e Novo print |
 | **Preferências** | Cor, espessura, nível do mosaico e última pasta usada ficam lembrados |
 
@@ -132,12 +135,15 @@ A inicialização automática também é removida.
 | Qualquer lugar | `Ctrl + Shift + X` | Capturar texto (OCR direto para a área de transferência) |
 | Seleção | `Enter` / duplo clique | Capturar a área |
 | Seleção | Setas / `Shift` + setas | Mover / redimensionar 1 pixel |
+| Seleção | `C` / `S` / `T` / `F` | Copiar / salvar / copiar texto / fixar |
+| Seleção | `L` | Mostrar/esconder a lupa |
 | Seleção | `Esc` / botão direito | Cancelar / desfazer a seleção |
 | Editor | `Ctrl + Z` / `Ctrl + Y` | Desfazer / refazer |
 | Editor | `Ctrl + C` / `Ctrl + S` / `Ctrl + T` | Copiar / salvar / fixar na tela |
 | Editor | `Ctrl + roda`, `Ctrl + +` / `Ctrl + -` | Zoom |
 | Editor | `Ctrl + 0` / `Ctrl + 1` | Ajustar à janela / tamanho real |
 | Editor | `P` `H` `R` `E` `A` `T` `N` `O` `M` `X` | Caneta, Marca-texto, Retângulo, Elipse, Seta, Texto, Passos, Ocultar, Mascarar, Recortar |
+| Editor | `V`, depois `Delete` | Selecionar marcação, apagar |
 | Editor | `I` | Conta-gotas |
 | Imagem fixada | Duplo clique / `Esc` | Fechar |
 | Texto extraído | `Ctrl + Enter` | Copiar tudo e fechar |
@@ -299,7 +305,6 @@ Pontos principais:
 
 ## Limitações conhecidas
 
-- O **recorte** não é desfeito pelo *Desfazer* comum — use o botão *Desfazer recorte*.
 - Os atalhos globais são fixos (`Ctrl + Shift + S` e `Ctrl + Shift + X`).
 - *Mascarar dados* depende do OCR: textos muito pequenos ou com fontes estilizadas podem passar.
 - O instalador não é assinado digitalmente (aviso do SmartScreen).
@@ -320,4 +325,7 @@ Pontos principais:
 - [ ] Captura com atraso (3, 5 ou 10 segundos)
 - [ ] Atalhos globais configuráveis
 - [ ] Marca d'água (já prevista nas configurações)
-- [ ] Recorte incluído no *Desfazer*
+- [x] Recorte incluído no *Desfazer*
+- [x] Selecionar, mover e apagar marcações
+- [x] Ícones no editor, tema claro/escuro, boas-vindas e acessibilidade
+- [ ] Notificações nativas do Windows (com botões)
