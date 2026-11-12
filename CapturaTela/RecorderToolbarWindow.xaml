@@ -29,7 +29,7 @@
                     Value="12"/>
 
             <Setter Property="Padding"
-                    Value="12,6"/>
+                    Value="11,6"/>
 
             <Setter Property="Margin"
                     Value="6,0,0,0"/>
@@ -68,6 +68,13 @@
                                         Value="0.65"/>
                             </Trigger>
 
+                            <Trigger Property="IsEnabled"
+                                     Value="False">
+                                <Setter TargetName="ButtonBorder"
+                                        Property="Opacity"
+                                        Value="0.35"/>
+                            </Trigger>
+
                         </ControlTemplate.Triggers>
 
                     </ControlTemplate>
@@ -94,75 +101,132 @@
                               Opacity="0.5"/>
         </Border.Effect>
 
-        <StackPanel Orientation="Horizontal">
+        <StackPanel>
 
-            <!-- Indicador de gravação -->
-            <Ellipse x:Name="RecordingDot"
-                     Width="11"
-                     Height="11"
-                     Fill="#FF3B30"
-                     VerticalAlignment="Center"
-                     Margin="2,0,9,0">
+            <StackPanel Orientation="Horizontal">
 
-                <Ellipse.Triggers>
-                    <EventTrigger RoutedEvent="Loaded">
-                        <BeginStoryboard>
-                            <Storyboard RepeatBehavior="Forever"
-                                        AutoReverse="True">
-                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
-                                                 From="1"
-                                                 To="0.25"
-                                                 Duration="0:0:0.8"/>
-                            </Storyboard>
-                        </BeginStoryboard>
-                    </EventTrigger>
-                </Ellipse.Triggers>
+                <!-- Indicador de gravação -->
+                <Ellipse x:Name="RecordingDot"
+                         Width="11"
+                         Height="11"
+                         Fill="#FF3B30"
+                         VerticalAlignment="Center"
+                         Margin="2,0,9,0">
 
-            </Ellipse>
+                    <Ellipse.Triggers>
+                        <EventTrigger RoutedEvent="Loaded">
+                            <BeginStoryboard>
+                                <Storyboard RepeatBehavior="Forever"
+                                            AutoReverse="True">
+                                    <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                     From="1"
+                                                     To="0.25"
+                                                     Duration="0:0:0.8"/>
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
+                    </Ellipse.Triggers>
 
-            <StackPanel VerticalAlignment="Center"
-                        Margin="0,0,10,0">
+                </Ellipse>
 
-                <TextBlock x:Name="StatusText"
-                           Text="Gravando passos"
-                           Foreground="#E6E8EC"
-                           FontSize="13"
-                           FontWeight="SemiBold"/>
+                <StackPanel VerticalAlignment="Center"
+                            MinWidth="150"
+                            Margin="0,0,8,0">
 
-                <TextBlock x:Name="CountText"
-                           Text="0 passos • 00:00"
-                           Foreground="#8B93A1"
-                           FontSize="11"/>
+                    <TextBlock x:Name="StatusText"
+                               Text="Gravando passos"
+                               Foreground="#E6E8EC"
+                               FontSize="13"
+                               FontWeight="SemiBold"/>
+
+                    <TextBlock x:Name="CountText"
+                               Text="0 passos • 00:00"
+                               Foreground="#8B93A1"
+                               FontSize="11"/>
+
+                </StackPanel>
+
+                <Button x:Name="UndoButton"
+                        Content="↶"
+                        FontSize="14"
+                        ToolTip="Desfazer o último passo (clique sem querer)"
+                        AutomationProperties.Name="Desfazer último passo"
+                        IsEnabled="False"
+                        Style="{StaticResource BarButton}"
+                        Padding="9,4"
+                        Click="Undo_Click"/>
+
+                <Button x:Name="CommentButton"
+                        Content="Comentário"
+                        ToolTip="Escrever uma observação para o último passo"
+                        IsEnabled="False"
+                        Style="{StaticResource BarButton}"
+                        Click="Comment_Click"/>
+
+                <Button x:Name="ScopeButton"
+                        Content="Janela"
+                        ToolTip="O que entra em cada print: só a janela clicada ou a tela inteira"
+                        Style="{StaticResource BarButton}"
+                        Click="Scope_Click"/>
+
+                <Button x:Name="PauseButton"
+                        Content="Pausar"
+                        ToolTip="Pausar/continuar (Ctrl + Shift + F9)"
+                        Style="{StaticResource BarButton}"
+                        Click="Pause_Click"/>
+
+                <Button Content="✓  Concluir"
+                        ToolTip="Parar e revisar antes de gerar o PDF (Ctrl + Shift + F10)"
+                        Style="{StaticResource BarButton}"
+                        Background="#5B5FEF"
+                        Foreground="White"
+                        FontWeight="SemiBold"
+                        Click="Finish_Click"/>
+
+                <Button Content="✕"
+                        ToolTip="Cancelar e descartar a gravação"
+                        AutomationProperties.Name="Cancelar gravação"
+                        Style="{StaticResource BarButton}"
+                        Background="Transparent"
+                        Padding="8,6"
+                        Click="Cancel_Click"/>
 
             </StackPanel>
 
-            <Button x:Name="ScopeButton"
-                    Content="Janela"
-                    ToolTip="O que entra em cada print: só a janela clicada ou a tela inteira"
-                    Style="{StaticResource BarButton}"
-                    Click="Scope_Click"/>
 
-            <Button x:Name="PauseButton"
-                    Content="Pausar"
-                    ToolTip="Pausar a gravação (cliques não são registrados)"
-                    Style="{StaticResource BarButton}"
-                    Click="Pause_Click"/>
+            <!-- Comentário (aparece ao clicar em "Comentário") -->
+            <Grid x:Name="CommentPanel"
+                  Visibility="Collapsed"
+                  Margin="0,8,0,0"
+                  Cursor="Arrow">
 
-            <Button Content="✓  Concluir"
-                    ToolTip="Parar e revisar o procedimento antes de gerar o PDF"
-                    Style="{StaticResource BarButton}"
-                    Background="#5B5FEF"
-                    Foreground="White"
-                    FontWeight="SemiBold"
-                    Click="Finish_Click"/>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
 
-            <Button Content="✕"
-                    ToolTip="Cancelar e descartar a gravação"
-                    AutomationProperties.Name="Cancelar gravação"
-                    Style="{StaticResource BarButton}"
-                    Background="Transparent"
-                    Padding="8,6"
-                    Click="Cancel_Click"/>
+                <TextBox x:Name="CommentBox"
+                         Background="#161920"
+                         Foreground="#E6E8EC"
+                         CaretBrush="#E6E8EC"
+                         BorderBrush="#5B5FEF"
+                         Padding="7,5"
+                         FontSize="12"
+                         AutomationProperties.Name="Comentário do passo"
+                         KeyDown="CommentBox_KeyDown"/>
+
+                <Button Grid.Column="1"
+                        Content="Salvar"
+                        Style="{StaticResource BarButton}"
+                        Click="SaveComment_Click"/>
+
+            </Grid>
+
+            <TextBlock x:Name="HintText"
+                       Text="Ctrl + Shift + F9 pausa  •  Ctrl + Shift + F10 conclui  •  o texto digitado não é gravado"
+                       Foreground="#6F7786"
+                       FontSize="10"
+                       Margin="22,5,0,0"/>
 
         </StackPanel>
 

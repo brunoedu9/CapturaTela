@@ -117,6 +117,11 @@ namespace CapturaTela
             InitializeStartupSetting();
             InitializeUpdates();
 
+            // Procedimento do gravador de passos não concluído?
+            Dispatcher.BeginInvoke(
+                new Action(() => _mainWindow?.OfferDraftRecovery()),
+                System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+
             if (!startMinimized)
             {
                 _mainWindow.Show();

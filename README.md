@@ -12,7 +12,7 @@ e extraia o texto da imagem — tudo no seu computador, sem internet.
 ![Windows](https://img.shields.io/badge/Windows-10%202004%2B%20%7C%2011-0078D4?logo=windows&logoColor=white)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
 ![WPF](https://img.shields.io/badge/UI-WPF-5C2D91)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.3.0-2563EB)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.0-2563EB)
 
 [![Baixar o instalador](https://img.shields.io/badge/%E2%AC%87%20Baixar%20o%20instalador-capturatela--releases-16A34A?style=for-the-badge)](https://github.com/brunoedu9/capturatela-releases/releases/latest)
 
@@ -103,8 +103,13 @@ Substituto moderno do *Gravador de Passos* do Windows (`psr.exe`, descontinuado 
 4. **Gerar PDF**: documento A4 com passos numerados, prints e numeração de páginas.
 
 - **O texto digitado nunca é gravado** — o passo diz só “Digite o texto” (ou “Digite a senha”).
-- A barra de gravação (*Pausar*, *Concluir*, *Cancelar*, *Janela / Tela inteira*) **não aparece nos prints**.
+- A barra de gravação **não aparece nos prints** e confirma cada passo (“Passo 5 registrado”). Nela:
+  **↶** desfaz o último passo, **Comentário** escreve uma observação na hora, **Janela / Tela inteira**,
+  **Pausar** (`Ctrl + Shift + F9`), **Concluir** (`Ctrl + Shift + F10`) e **Cancelar**.
 - Por padrão, cada print mostra só a janela clicada (menus incluem a janela principal), para ficar legível no PDF.
+- **Revisão em duas colunas:** lista com miniaturas (arraste para reordenar) e o passo selecionado em destaque;
+  **+ Seção** insere títulos sem print; **Zoom no clique** recorta cada print em volta do clique.
+- **Rascunho automático:** se o app fechar antes do PDF, ele oferece continuar de onde parou.
 
 ### Texto extraído (OCR)
 
@@ -170,7 +175,8 @@ Também dá para verificar em *Configurações → Atualizações*.
 | Editor | `I` | Conta-gotas |
 | Imagem fixada | Duplo clique / `Esc` | Fechar |
 | Texto extraído | `Ctrl + Enter` | Copiar tudo e fechar |
-| Gravação de passos | Barra flutuante | Pausar / Concluir (revisar e gerar PDF) / Cancelar |
+| Gravação de passos | `Ctrl + Shift + F9` / `Ctrl + Shift + F10` | Pausar ou continuar / concluir e revisar |
+| Revisão de passos | Arrastar, `Alt + ↑/↓`, `Delete` | Reordenar / excluir passos |
 
 ### Dicas
 
@@ -285,6 +291,7 @@ CapturaTela/
     │   ├── SensitiveMasker.cs       Mosaico direto nas imagens (gravador de passos)
     │   ├── StepRecorder.cs          Gravador de passos (cliques, teclas, descrição automática)
     │   ├── ProcedurePdfExporter.cs  PDF do procedimento (gerador próprio, sem bibliotecas)
+    │   ├── StepsDraftStore.cs       Rascunho automático do procedimento
     │   ├── ClipboardHelper.cs       Área de transferência (fora do histórico do Win + V)
     │   ├── ImageStore.cs            PNG/JPG, salvamento automático e histórico
     │   ├── SettingsService.cs       Preferências
@@ -349,6 +356,7 @@ flowchart LR
 **Já entregue**
 
 - [x] Gravador de passos com revisão e PDF
+- [x] Gravador: atalhos, desfazer/comentar na gravação, revisão em duas colunas, seções, zoom no clique e rascunho
 - [x] Seleção ajustável, lupa, captura de janela e ações direto na seleção
 - [x] Capturar texto com janela de resultado, repetir última área, fixar na tela
 - [x] Salvamento automático, histórico e preferências lembradas

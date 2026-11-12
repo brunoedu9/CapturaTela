@@ -13,31 +13,155 @@ using System.Windows.Threading;
 
 namespace CapturaTela.Services
 {
-    /// <summary>Um passo gravado: print, descrição e observação.</summary>
+    /// <summary>
+    /// Um passo do procedimento: print (com o clique destacado),
+    /// descrição e observação. Também pode ser um passo só de texto
+    /// (título de seção), sem imagem.
+    /// </summary>
     public sealed class RecordedStep : INotifyPropertyChanged
     {
-        private BitmapSource _image;
+        private BitmapSource? _originalImage;
+        private BitmapSource? _image;
+        private System.Windows.Point? _clickPoint;
+        private bool _zoomed;
         private string _description;
         private string _note = "";
         private int _number;
 
-        public RecordedStep(BitmapSource image, string description)
+        public RecordedStep(
+            BitmapSource? image,
+            string description,
+            System.Windows.Point? clickPoint = null)
         {
-            _image = image;
+            _originalImage = image;
+            _clickPoint = clickPoint;
             _description = description;
+            UpdateImage();
         }
 
-        public BitmapSource Image { get => _image; set => Set(ref _image, value); }
+        /// <summary>Passo só de texto (título de seção).</summary>
+        public static RecordedStep Section(string text) =>
+            new RecordedStep(null, text) { IsSection = true };
+
+
+        public Guid Id { get; init; } = Guid.NewGuid();
+
+        public bool IsSection { get; init; }
+
+        public DateTime Time { get; init; } = DateTime.Now;
+
+
+        /// <summary>Print completo (janela ou tela), já com o clique destacado.</summary>
+        public BitmapSource? OriginalImage
+        {
+            get => _originalImage;
+            set
+            {
+                _originalImage = value;
+                UpdateImage();
+                Raise(nameof(OriginalImage));
+            }
+        }
+
+        /// <summary>Local do clique dentro do print (para o zoom).</summary>
+        public System.Windows.Point? ClickPoint
+        {
+            get => _clickPoint;
+            set
+            {
+                _clickPoint = value;
+                UpdateImage();
+                Raise(nameof(ClickPoint));
+                Raise(nameof(CanZoom));
+            }
+        }
+
+        /// <summary>Mostrar só a região em volta do clique.</summary>
+        public bool Zoomed
+        {
+            get => _zoomed;
+            set
+            {
+                if (_zoomed == value)
+                    return;
+
+                _zoomed = value;
+                UpdateImage();
+                Raise(nameof(Zoomed));
+            }
+        }
+
+        public bool CanZoom =>
+            _clickPoint != null && _originalImage != null;
+
+        /// <summary>Imagem que vai para a revisão e para o PDF.</summary>
+        public BitmapSource? Image => _image;
 
         public string Description { get => _description; set => Set(ref _description, value); }
 
         public string Note { get => _note; set => Set(ref _note, value); }
 
-        public int Number { get => _number; set => Set(ref _number, value); }
+        public int Number
+        {
+            get => _number;
+            set
+            {
+                Set(ref _number, value);
+                Raise(nameof(NumberText));
+            }
+        }
 
-        public DateTime Time { get; } = DateTime.Now;
+        public string NumberText =>
+            IsSection ? "§" : _number.ToString();
+
+
+        /// <summary>Imagem editada no editor: passa a ser a original (sem zoom).</summary>
+        public void SetEditedImage(BitmapSource image)
+        {
+            _zoomed = false;
+            _clickPoint = null;
+            OriginalImage = image;
+            Raise(nameof(Zoomed));
+            Raise(nameof(CanZoom));
+        }
+
+
+        private void UpdateImage()
+        {
+            _image =
+                _zoomed && _clickPoint is System.Windows.Point click && _originalImage != null
+                    ? ZoomAround(_originalImage, click)
+                    : _originalImage;
+
+            Raise(nameof(Image));
+        }
+
+
+        // Região em volta do clique (~metade da largura, proporção 16:10)
+        private static BitmapSource ZoomAround(
+            BitmapSource image,
+            System.Windows.Point click)
+        {
+            int w = Math.Min(image.PixelWidth, Math.Max(520, image.PixelWidth / 2));
+            int h = Math.Min(image.PixelHeight, Math.Max(320, (int)(w * 0.62)));
+
+            int x = Math.Clamp((int)click.X - w / 2, 0, image.PixelWidth - w);
+            int y = Math.Clamp((int)click.Y - h / 2, 0, image.PixelHeight - h);
+
+            if (w >= image.PixelWidth && h >= image.PixelHeight)
+                return image;
+
+            CroppedBitmap cropped = new CroppedBitmap(image, new Int32Rect(x, y, w, h));
+            cropped.Freeze();
+
+            return cropped;
+        }
+
 
         public event PropertyChangedEventHandler? PropertyChanged;
+
+        private void Raise(string name) =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
         private void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
         {
@@ -45,7 +169,7 @@ namespace CapturaTela.Services
                 return;
 
             field = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+            Raise(name!);
         }
     }
 
@@ -177,6 +301,37 @@ namespace CapturaTela.Services
             Stop();
 
 
+        /// <summary>Remove o último passo (clique sem querer).</summary>
+        public bool RemoveLast()
+        {
+            if (Steps.Count == 0)
+                return false;
+
+            _lastClickStep = null;
+            Steps.RemoveAt(Steps.Count - 1);
+            StepsChanged?.Invoke();
+
+            return true;
+        }
+
+
+        /// <summary>Comentário digitado durante a gravação, no último passo.</summary>
+        public void AddNoteToLast(string note)
+        {
+            if (Steps.Count == 0 || string.IsNullOrWhiteSpace(note))
+                return;
+
+            RecordedStep last = Steps[^1];
+
+            last.Note =
+                string.IsNullOrWhiteSpace(last.Note)
+                    ? note.Trim()
+                    : last.Note + " " + note.Trim();
+
+            StepsChanged?.Invoke();
+        }
+
+
         // =====================================================
         // MOUSE
         // =====================================================
@@ -255,11 +410,12 @@ namespace CapturaTela.Services
             RecordedStep step =
                 new RecordedStep(
                     shot,
-                    rightButton ? "Clique com o botão direito na área indicada" : "Clique na área indicada");
+                    rightButton ? "Clique com o botão direito na área indicada" : "Clique na área indicada",
+                    new System.Windows.Point(clickX, clickY));
 
             // O círculo do clique é desenhado depois, fora do caminho do mouse
             _dispatcher.BeginInvoke(
-                new Action(() => step.Image = Highlight(shot, clickX, clickY)),
+                new Action(() => step.OriginalImage = Highlight(shot, clickX, clickY)),
                 DispatcherPriority.Background);
 
             if (!rightButton)
@@ -334,6 +490,10 @@ namespace CapturaTela.Services
             bool alt = IsDown(0x12);
             bool win = IsDown(0x5B) || IsDown(0x5C);
             bool shift = IsDown(0x10);
+
+            // Ctrl + Shift + F9 / F10: atalhos do próprio gravador
+            if (ctrl && shift && vk is 0x78 or 0x79)
+                return;
 
             string? keyName =
                 KeyName(vk);

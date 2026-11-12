@@ -226,9 +226,61 @@ namespace CapturaTela
         private StepRecorder? _stepRecorder;
 
 
+        /// <summary>
+        /// Procedimento não concluído (o app fechou sem gerar o PDF):
+        /// oferece continuar. Retorna true se o rascunho foi aberto.
+        /// </summary>
+        public bool OfferDraftRecovery(bool startingNew = false)
+        {
+            if (!StepsDraftStore.Exists || Application.Current.Windows.OfType<StepsEditorWindow>().Any())
+                return false;
+
+            string description =
+                StepsDraftStore.Describe() ?? "procedimento não concluído";
+
+            MessageBoxResult answer =
+                MessageBox.Show(
+                    $"Há um procedimento não concluído:\n{description}\n\n" +
+                    "Sim: continuar de onde parou\n" +
+                    (startingNew ? "Não: descartar e gravar um novo" : "Não: descartar o rascunho"),
+                    "CapturaTela - Gravador de passos",
+                    MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Question);
+
+            if (answer == MessageBoxResult.No)
+            {
+                StepsDraftStore.Delete();
+                return false;
+            }
+
+            if (answer != MessageBoxResult.Yes)
+                return true;   // cancelou: não faz nada agora
+
+            var draft = StepsDraftStore.Load();
+
+            if (draft is not var (title, intro, steps) || steps.Count == 0)
+            {
+                StepsDraftStore.Delete();
+                return false;
+            }
+
+            StepsEditorWindow review =
+                new StepsEditorWindow(steps, title, intro);
+
+            review.Show();
+            review.Activate();
+
+            return true;
+        }
+
+
         public void StartStepRecording()
         {
             if (_captureRunning || _stepRecorder != null)
+                return;
+
+            // Rascunho pendente: continuar ou descartar antes de gravar outro
+            if (OfferDraftRecovery(startingNew: true))
                 return;
 
             CloseOpenEditors();
@@ -274,6 +326,8 @@ namespace CapturaTela
 
                     if (steps.Count == 0)
                     {
+                        StepsDraftStore.Delete();
+
                         (Application.Current as App)?.Notify(
                             "Nenhum passo gravado",
                             "Clique nos programas durante a gravação: cada clique vira um passo.");

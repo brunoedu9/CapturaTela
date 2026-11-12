@@ -11,11 +11,19 @@ using System.Windows.Media.Imaging;
 
 namespace CapturaTela.Services
 {
+    /// <summary>Passo do PDF. Seções são títulos sem print e sem número.</summary>
+    public sealed record ProcedureStep(
+        BitmapSource? Image,
+        string Description,
+        string Note,
+        bool IsSection);
+
+
     /// <summary>Procedimento pronto para virar PDF.</summary>
     public sealed record ProcedureDocument(
         string Title,
         string Introduction,
-        IReadOnlyList<(BitmapSource Image, string Description, string Note)> Steps,
+        IReadOnlyList<ProcedureStep> Steps,
         DateTime Created);
 
 
@@ -67,7 +75,7 @@ namespace CapturaTela.Services
             layout.Paragraph(title, Font.Bold, 20, Dark, 24);
             layout.Gap(4);
 
-            int count = document.Steps.Count;
+            int count = document.Steps.Count(s => !s.IsSection);
 
             layout.Paragraph(
                 $"Gerado em {document.Created:dd/MM/yyyy} às {document.Created:HH:mm}  •  {count} {(count == 1 ? "passo" : "passos")}",
@@ -84,15 +92,26 @@ namespace CapturaTela.Services
             layout.Gap(16);
 
             // ---------------- Passos ----------------
-            for (int i = 0; i < count; i++)
+            int number = 0;
+
+            foreach (ProcedureStep step in document.Steps)
             {
-                var (image, description, note) = document.Steps[i];
+                if (step.IsSection || step.Image == null)
+                {
+                    layout.Section(
+                        string.IsNullOrWhiteSpace(step.Description) ? "Seção" : step.Description.Trim(),
+                        step.Note?.Trim() ?? "");
+
+                    continue;
+                }
+
+                number++;
 
                 layout.Step(
-                    i + 1,
-                    string.IsNullOrWhiteSpace(description) ? $"Passo {i + 1}" : description.Trim(),
-                    note?.Trim() ?? "",
-                    image);
+                    number,
+                    string.IsNullOrWhiteSpace(step.Description) ? $"Passo {number}" : step.Description.Trim(),
+                    step.Note?.Trim() ?? "",
+                    step.Image);
             }
 
             // ---------------- Rodapé ----------------
@@ -168,6 +187,35 @@ namespace CapturaTela.Services
             {
                 Page.Content.Append(Line(Margin, PageH - _y, PageW - Margin, PageH - _y, LightGray));
             }
+
+            public void Section(string title, string text)
+            {
+                List<string> titleLines = Wrap(title, Font.Bold, 14, ContentW);
+                List<string> textLines = string.IsNullOrEmpty(text) ? new() : Wrap(text, Font.Regular, 11, ContentW);
+
+                // Título junto com o começo do próximo passo
+                Ensure(titleLines.Count * 18 + textLines.Count * 15 + 120);
+
+                _y += 4;
+
+                foreach (string line in titleLines)
+                {
+                    Page.Content.Append(TextOp(line, Font.Bold, 14, Accent, Margin, PageH - _y - 14));
+                    _y += 18;
+                }
+
+                Page.Content.Append(Line(Margin, PageH - _y - 2, PageW - Margin, PageH - _y - 2, LightGray));
+                _y += 10;
+
+                foreach (string line in textLines)
+                {
+                    Page.Content.Append(TextOp(line, Font.Regular, 11, Dark, Margin, PageH - _y - 11));
+                    _y += 15;
+                }
+
+                _y += 12;
+            }
+
 
             public void Step(int number, string description, string note, BitmapSource image)
             {

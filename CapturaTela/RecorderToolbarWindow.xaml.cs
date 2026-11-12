@@ -6,30 +6,44 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace CapturaTela
 {
     /*
-     * Barra flutuante enquanto os passos são gravados:
-     * indicador, contador, tempo, Pausar, Concluir e Cancelar.
+     * Barra flutuante enquanto os passos são gravados.
      *
-     * A barra é excluída das capturas de tela (o Windows não a
-     * inclui nos prints), então não aparece nos passos.
+     * - Contador e tempo; "Passo N registrado" a cada clique
+     * - ↶ desfaz o último passo; Comentário escreve uma observação
+     * - Janela / Tela inteira; Pausar; Concluir; Cancelar
+     * - Atalhos: Ctrl + Shift + F9 (pausar) e Ctrl + Shift + F10 (concluir)
+     * - Fora dos prints (o Windows não a inclui nas capturas)
+     * - Rascunho automático a cada passo
      */
     public partial class RecorderToolbarWindow : Window
     {
+        private const int HotkeyPause = 0x5301;
+        private const int HotkeyFinish = 0x5302;
+
         private readonly StepRecorder _recorder;
 
         private readonly DispatcherTimer _clock =
             new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
 
-        private DateTime _started = DateTime.Now;
+        private readonly DispatcherTimer _flashTimer =
+            new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.6) };
 
+        private readonly string _draftTitle =
+            $"Procedimento - {DateTime.Now:dd/MM/yyyy HH:mm}";
+
+        private GlobalHotkeyService? _hotkeys;
+
+        private readonly DateTime _started = DateTime.Now;
         private TimeSpan _pausedTotal;
-
         private DateTime? _pausedAt;
-
+        private int _lastCount;
         private bool _finished;
 
 
@@ -46,13 +60,20 @@ namespace CapturaTela
             InitializeComponent();
 
             _recorder = recorder;
-            _recorder.StepsChanged += UpdateCount;
+            _recorder.StepsChanged += OnStepsChanged;
 
             _recorder.WholeScreen = SettingsService.Current.StepsWholeScreen;
             UpdateScopeButton();
 
             _clock.Tick += (_, _) => UpdateCount();
             _clock.Start();
+
+            _flashTimer.Tick += (_, _) =>
+            {
+                _flashTimer.Stop();
+                StatusText.Text = _recorder.IsPaused ? "Gravação pausada" : "Gravando passos";
+                StatusText.Foreground = new SolidColorBrush(Color.FromRgb(230, 232, 236));
+            };
 
             Loaded += (_, _) =>
             {
@@ -65,7 +86,9 @@ namespace CapturaTela
             Closed += (_, _) =>
             {
                 _clock.Stop();
-                _recorder.StepsChanged -= UpdateCount;
+                _flashTimer.Stop();
+                _hotkeys?.Dispose();
+                _recorder.StepsChanged -= OnStepsChanged;
             };
         }
 
@@ -75,9 +98,17 @@ namespace CapturaTela
             EventArgs e)
         {
             // Fora dos prints (Windows 10 2004+)
-            SetWindowDisplayAffinity(
-                new WindowInteropHelper(this).Handle,
-                WdaExcludeFromCapture);
+            SetWindowDisplayAffinity(new WindowInteropHelper(this).Handle, WdaExcludeFromCapture);
+
+            // Atalhos para não precisar clicar na barra
+            _hotkeys = new GlobalHotkeyService(this);
+            _hotkeys.Define(HotkeyPause, Key.F9, () => Pause_Click(this, new RoutedEventArgs()));
+            _hotkeys.Define(HotkeyFinish, Key.F10, () => Finish_Click(this, new RoutedEventArgs()));
+
+            List<int> failed = _hotkeys.RegisterAll();
+
+            if (failed.Count > 0)
+                HintText.Text = "Atalhos indisponíveis (em uso por outro programa)  •  o texto digitado não é gravado";
         }
 
 
@@ -85,13 +116,48 @@ namespace CapturaTela
             object sender,
             MouseButtonEventArgs e)
         {
-            try
-            {
-                DragMove();
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            if (e.OriginalSource is System.Windows.Controls.TextBox)
+                return;
+
+            try { DragMove(); } catch (InvalidOperationException) { }
+        }
+
+
+        // =====================================================
+        // PASSOS
+        // =====================================================
+
+        private void OnStepsChanged()
+        {
+            int count = _recorder.Steps.Count;
+
+            // Confirmação visual de cada passo novo
+            if (count > _lastCount)
+                Flash($"Passo {count} registrado", Color.FromRgb(74, 222, 128));
+
+            _lastCount = count;
+
+            UndoButton.IsEnabled = count > 0;
+            CommentButton.IsEnabled = count > 0;
+
+            UpdateCount();
+
+            // Rascunho automático
+            StepsDraftStore.ScheduleSave(() => (_draftTitle, "", _recorder.Steps.ToList()));
+        }
+
+
+        private void Flash(string text, Color color)
+        {
+            StatusText.Text = text;
+            StatusText.Foreground = new SolidColorBrush(color);
+
+            CountText.BeginAnimation(
+                OpacityProperty,
+                new DoubleAnimation(0.3, 1, TimeSpan.FromMilliseconds(350)));
+
+            _flashTimer.Stop();
+            _flashTimer.Start();
         }
 
 
@@ -106,6 +172,77 @@ namespace CapturaTela
                 $"{count} {(count == 1 ? "passo" : "passos")} • {(int)elapsed.TotalMinutes:00}:{elapsed.Seconds:00}";
         }
 
+
+        private void Undo_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (_recorder.RemoveLast())
+                Flash("Último passo removido", Color.FromRgb(251, 191, 36));
+        }
+
+
+        // =====================================================
+        // COMENTÁRIO
+        // =====================================================
+
+        private void Comment_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            CommentPanel.Visibility =
+                CommentPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+
+            if (CommentPanel.Visibility == Visibility.Visible)
+            {
+                Activate();
+                CommentBox.Focus();
+            }
+        }
+
+
+        private void SaveComment_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            SaveComment();
+        }
+
+
+        private void CommentBox_KeyDown(
+            object sender,
+            KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                SaveComment();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                CommentBox.Clear();
+                CommentPanel.Visibility = Visibility.Collapsed;
+                e.Handled = true;
+            }
+        }
+
+
+        private void SaveComment()
+        {
+            if (!string.IsNullOrWhiteSpace(CommentBox.Text))
+            {
+                _recorder.AddNoteToLast(CommentBox.Text);
+                Flash($"Comentário no passo {_recorder.Steps.Count}", Color.FromRgb(139, 143, 255));
+            }
+
+            CommentBox.Clear();
+            CommentPanel.Visibility = Visibility.Collapsed;
+        }
+
+
+        // =====================================================
+        // ESCOPO, PAUSA, CONCLUIR, CANCELAR
+        // =====================================================
 
         private void Scope_Click(
             object sender,
@@ -131,6 +268,9 @@ namespace CapturaTela
             object sender,
             RoutedEventArgs e)
         {
+            if (_finished)
+                return;
+
             if (_recorder.IsPaused)
             {
                 _recorder.Resume();
@@ -165,6 +305,9 @@ namespace CapturaTela
 
             _finished = true;
 
+            if (CommentPanel.Visibility == Visibility.Visible)
+                SaveComment();
+
             _recorder.Stop();
 
             // Espera os últimos passos (digitação, círculo do clique) entrarem
@@ -198,6 +341,8 @@ namespace CapturaTela
 
             _finished = true;
             _recorder.Stop();
+
+            StepsDraftStore.Delete();
 
             Close();
             Cancelled?.Invoke();
