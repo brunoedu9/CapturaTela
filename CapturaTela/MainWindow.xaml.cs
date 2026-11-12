@@ -254,6 +254,12 @@ namespace CapturaTela
 
                 if (wasVisible)
                     RestoreMainWindow(previousState);
+
+                // A janela do texto extraído (se acabou de abrir) fica na frente
+                Application.Current.Windows
+                    .OfType<OcrResultWindow>()
+                    .LastOrDefault(w => w.IsVisible && w.Owner == null)
+                    ?.Activate();
             }
         }
 
@@ -472,19 +478,13 @@ namespace CapturaTela
                 string text =
                     await OcrService.ExtractTextAsync(image);
 
-                if (string.IsNullOrWhiteSpace(text))
-                {
-                    app?.Notify(
-                        "Nenhum texto encontrado",
-                        "Tente selecionar uma área com o texto mais nítido.");
+                // Já copia (para colar na hora) e mostra o texto numa
+                // janela, junto com a imagem de onde ele foi lido
+                bool copied =
+                    !string.IsNullOrWhiteSpace(text) &&
+                    ClipboardHelper.SetText(text);
 
-                    return;
-                }
-
-                if (ClipboardHelper.SetText(text))
-                    app?.Notify("Texto copiado", QuickActionsWindow.Preview(text));
-                else
-                    app?.Notify("Não foi possível copiar", "A área de transferência está em uso por outro programa.");
+                OcrResultWindow.ShowStandalone(text, image, copied);
             }
             catch (Exception ex)
             {

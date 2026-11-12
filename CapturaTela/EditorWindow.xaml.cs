@@ -4584,17 +4584,23 @@ namespace CapturaTela
                  * ocultadas/mascaradas cobertas.
                  */
 
+                BitmapSource ocrImage =
+                    RenderImageForOcr();
+
                 string recognizedText =
                     await OcrService.ExtractTextAsync(
-                        RenderImageForOcr()
+                        ocrImage
                     );
 
                 OcrResultWindow resultWindow =
                     new OcrResultWindow(
-                        recognizedText
+                        recognizedText,
+                        ocrImage
                     )
                     {
-                        Owner = this
+                        Owner = this,
+                        WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                        ShowInTaskbar = false
                     };
 
                 resultWindow.ShowDialog();

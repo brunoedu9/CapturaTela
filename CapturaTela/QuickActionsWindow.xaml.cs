@@ -191,16 +191,11 @@ namespace CapturaTela
                 string text =
                     await OcrService.ExtractTextAsync(_image);
 
-                if (string.IsNullOrWhiteSpace(text))
-                {
-                    app?.Notify("Nenhum texto encontrado", "Tente uma área com o texto mais nítido.");
-                }
-                else
-                {
+                bool copied =
+                    !string.IsNullOrWhiteSpace(text) &&
                     ClipboardHelper.SetText(text);
 
-                    app?.Notify("Texto copiado", Preview(text));
-                }
+                OcrResultWindow.ShowStandalone(text, _image, copied);
             }
             catch (Exception ex)
             {
