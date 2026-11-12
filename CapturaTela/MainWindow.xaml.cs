@@ -215,6 +215,93 @@ namespace CapturaTela
         private void RepeatLast_Click(object sender, RoutedEventArgs e) =>
             RequestCapture(CaptureMode.RepeatLast);
 
+        private void RecordSteps_Click(object sender, RoutedEventArgs e) =>
+            StartStepRecording();
+
+
+        // =====================================================
+        // GRAVADOR DE PASSOS
+        // =====================================================
+
+        private StepRecorder? _stepRecorder;
+
+
+        public void StartStepRecording()
+        {
+            if (_captureRunning || _stepRecorder != null)
+                return;
+
+            CloseOpenEditors();
+            CloseQuickActions();
+
+            bool wasVisible = IsVisible;
+            WindowState previousState = WindowState;
+
+            Hide();
+
+            StepRecorder recorder = new StepRecorder();
+
+            try
+            {
+                recorder.Start();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Não foi possível iniciar a gravação de passos.\n\n" + ex.Message, "CapturaTela", MessageBoxButton.OK, MessageBoxImage.Error);
+
+                if (wasVisible)
+                    RestoreMainWindow(previousState);
+
+                return;
+            }
+
+            _stepRecorder = recorder;
+
+            void Restore()
+            {
+                if (wasVisible)
+                    RestoreMainWindow(previousState);
+            }
+
+            RecorderToolbarWindow bar =
+                new RecorderToolbarWindow(recorder);
+
+            bar.Finished +=
+                steps =>
+                {
+                    _stepRecorder = null;
+                    recorder.Dispose();
+
+                    if (steps.Count == 0)
+                    {
+                        (Application.Current as App)?.Notify(
+                            "Nenhum passo gravado",
+                            "Clique nos programas durante a gravação: cada clique vira um passo.");
+
+                        Restore();
+                        return;
+                    }
+
+                    StepsEditorWindow review =
+                        new StepsEditorWindow(steps);
+
+                    review.Closed += (_, _) => Restore();
+
+                    review.Show();
+                    review.Activate();
+                };
+
+            bar.Cancelled +=
+                () =>
+                {
+                    _stepRecorder = null;
+                    recorder.Dispose();
+                    Restore();
+                };
+
+            bar.Show();
+        }
+
 
         private async Task RunCaptureLoopAsync()
         {

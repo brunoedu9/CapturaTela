@@ -12,7 +12,7 @@ e extraia o texto da imagem — tudo no seu computador, sem internet.
 ![Windows](https://img.shields.io/badge/Windows-10%202004%2B%20%7C%2011-0078D4?logo=windows&logoColor=white)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
 ![WPF](https://img.shields.io/badge/UI-WPF-5C2D91)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.2.1-2563EB)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.3.0-2563EB)
 
 [![Baixar o instalador](https://img.shields.io/badge/%E2%AC%87%20Baixar%20o%20instalador-capturatela--releases-16A34A?style=for-the-badge)](https://github.com/brunoedu9/capturatela-releases/releases/latest)
 
@@ -48,6 +48,7 @@ e extraia o texto da imagem — tudo no seu computador, sem internet.
 - 🎯 **Preciso:** alças de ajuste, lupa com coordenadas e captura de janela com um clique.
 - 🔒 **Privado:** mosaico em 4 níveis e **detecção automática** de CPF, CNPJ, e-mail, telefone e cartão.
 - 🔤 **Texto em um atalho:** `Ctrl + Shift + X` lê o texto (OCR) e mostra numa janela, já copiado.
+- 🧭 **Gravador de passos:** faça a tarefa e receba um **PDF passo a passo** com prints e descrições — revisado e com dados mascarados.
 - 🔄 **Sempre atualizado:** encontra e instala novas versões sozinho.
 
 <div align="center">
@@ -88,6 +89,22 @@ e extraia o texto da imagem — tudo no seu computador, sem internet.
 | **Exportar** | Copiar, Fixar, Salvar (PNG ou JPG), Extrair texto e Novo print |
 
 Cor, espessura, nível do mosaico, tamanho do texto e a última pasta usada ficam lembrados.
+
+### Gravador de passos
+
+Substituto moderno do *Gravador de Passos* do Windows (`psr.exe`, descontinuado pela Microsoft):
+
+1. Clique em **Gravar passos** (janela principal ou ícone perto do relógio) e faça a tarefa normalmente.
+2. **Cada clique vira um passo**, com o print da janela e o local do clique destacado, e uma
+   descrição automática — ex.: *Clique no botão “Salvar” na janela “Bloco de Notas”*.
+   Atalhos e teclas como Enter também viram passos.
+3. Em **Concluir**, abre a **revisão do procedimento**: título, introdução, texto e observação de cada passo,
+   reordenar, excluir, editar as imagens no editor e **mascarar dados em todos os passos**.
+4. **Gerar PDF**: documento A4 com passos numerados, prints e numeração de páginas.
+
+- **O texto digitado nunca é gravado** — o passo diz só “Digite o texto” (ou “Digite a senha”).
+- A barra de gravação (*Pausar*, *Concluir*, *Cancelar*, *Janela / Tela inteira*) **não aparece nos prints**.
+- Por padrão, cada print mostra só a janela clicada (menus incluem a janela principal), para ficar legível no PDF.
 
 ### Texto extraído (OCR)
 
@@ -153,6 +170,7 @@ Também dá para verificar em *Configurações → Atualizações*.
 | Editor | `I` | Conta-gotas |
 | Imagem fixada | Duplo clique / `Esc` | Fechar |
 | Texto extraído | `Ctrl + Enter` | Copiar tudo e fechar |
+| Gravação de passos | Barra flutuante | Pausar / Concluir (revisar e gerar PDF) / Cancelar |
 
 ### Dicas
 
@@ -256,12 +274,17 @@ CapturaTela/
     ├── OcrResultWindow.xaml(.cs)    Janela do texto extraído
     ├── QuickActionsWindow.xaml(.cs) Aviso de ações rápidas após a captura
     ├── PinWindow.xaml(.cs)          Imagem fixada na tela
+    ├── RecorderToolbarWindow.xaml   Barra flutuante da gravação de passos (fora dos prints)
+    ├── StepsEditorWindow.xaml       Revisão do procedimento antes do PDF
     ├── app.manifest                 DPI por monitor (Per-Monitor V2)
     ├── Services/
     │   ├── ScreenCapture.cs         Captura GDI de todos os monitores
     │   ├── WindowFinder.cs          Janelas e monitores sob o cursor
     │   ├── OcrService.cs            OCR nativo (texto e posição das palavras)
     │   ├── SensitiveDataDetector.cs CPF, CNPJ, e-mail, telefone e cartão
+    │   ├── SensitiveMasker.cs       Mosaico direto nas imagens (gravador de passos)
+    │   ├── StepRecorder.cs          Gravador de passos (cliques, teclas, descrição automática)
+    │   ├── ProcedurePdfExporter.cs  PDF do procedimento (gerador próprio, sem bibliotecas)
     │   ├── ClipboardHelper.cs       Área de transferência (fora do histórico do Win + V)
     │   ├── ImageStore.cs            PNG/JPG, salvamento automático e histórico
     │   ├── SettingsService.cs       Preferências
@@ -325,6 +348,7 @@ flowchart LR
 
 **Já entregue**
 
+- [x] Gravador de passos com revisão e PDF
 - [x] Seleção ajustável, lupa, captura de janela e ações direto na seleção
 - [x] Capturar texto com janela de resultado, repetir última área, fixar na tela
 - [x] Salvamento automático, histórico e preferências lembradas

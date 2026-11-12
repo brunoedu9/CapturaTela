@@ -300,6 +300,7 @@
 
                     <!-- CAPTURA / EXPORTAR -->
                     <Button
+                        x:Name="NewCaptureButton"
                         Content="Novo print"
                         Style="{StaticResource ToolbarButton}"
                         ToolTip="Fechar o editor atual e iniciar uma nova captura"

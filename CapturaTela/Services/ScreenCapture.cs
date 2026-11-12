@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -41,6 +41,24 @@ namespace CapturaTela.Services
             bounds =
                 new Int32Rect(x, y, width, height);
 
+            return CaptureRect(x, y, width, height);
+        }
+
+
+        /// <summary>Captura só uma região da tela (ex.: um monitor), em pixels físicos.</summary>
+        public static BitmapSource CaptureRegion(
+            Int32Rect region)
+        {
+            return CaptureRect(region.X, region.Y, region.Width, region.Height);
+        }
+
+
+        private static BitmapSource CaptureRect(
+            int x,
+            int y,
+            int width,
+            int height)
+        {
             IntPtr screenDc =
                 GetDC(IntPtr.Zero);
 

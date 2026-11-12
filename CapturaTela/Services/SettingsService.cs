@@ -57,6 +57,9 @@ namespace CapturaTela.Services
 
         // Cartão de boas-vindas já foi dispensado
         public bool OnboardingDone { get; set; }
+
+        // Gravador de passos: print da tela inteira (false = só a janela clicada)
+        public bool StepsWholeScreen { get; set; }
     }
 
 

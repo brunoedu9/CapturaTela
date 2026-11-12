@@ -411,6 +411,10 @@ namespace CapturaTela
             _trayIconService.RepeatCaptureRequested +=
                 () => ExecuteCapture(CapturaTela.MainWindow.CaptureMode.RepeatLast);
 
+            _trayIconService.StepsRequested +=
+                () => _mainWindow?.Dispatcher.BeginInvoke(
+                    new Action(() => _mainWindow?.StartStepRecording()));
+
             _trayIconService.ExitRequested +=
                 ExitApplication;
 

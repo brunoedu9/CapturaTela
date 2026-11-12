@@ -1,0 +1,171 @@
+﻿<Window x:Class="CapturaTela.RecorderToolbarWindow"
+        Icon="/CapturaTela;component/Assets/logo.ico"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="CapturaTela - Gravando passos"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        Topmost="True"
+        ShowInTaskbar="True"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="Manual"
+        SourceInitialized="Window_SourceInitialized"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown">
+
+    <Window.Resources>
+
+        <Style x:Key="BarButton"
+               TargetType="Button">
+
+            <Setter Property="Foreground"
+                    Value="#E6E8EC"/>
+
+            <Setter Property="Background"
+                    Value="#262A33"/>
+
+            <Setter Property="FontSize"
+                    Value="12"/>
+
+            <Setter Property="Padding"
+                    Value="12,6"/>
+
+            <Setter Property="Margin"
+                    Value="6,0,0,0"/>
+
+            <Setter Property="Cursor"
+                    Value="Hand"/>
+
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+
+                        <Border x:Name="ButtonBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+
+                            <ContentPresenter
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"/>
+
+                        </Border>
+
+                        <ControlTemplate.Triggers>
+
+                            <Trigger Property="IsMouseOver"
+                                     Value="True">
+                                <Setter TargetName="ButtonBorder"
+                                        Property="Opacity"
+                                        Value="0.85"/>
+                            </Trigger>
+
+                            <Trigger Property="IsPressed"
+                                     Value="True">
+                                <Setter TargetName="ButtonBorder"
+                                        Property="Opacity"
+                                        Value="0.65"/>
+                            </Trigger>
+
+                        </ControlTemplate.Triggers>
+
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+
+        </Style>
+
+    </Window.Resources>
+
+
+    <Border Margin="10"
+            Padding="12,8"
+            CornerRadius="10"
+            Background="#F515171C"
+            BorderBrush="#3A3F4B"
+            BorderThickness="1"
+            Cursor="SizeAll"
+            ToolTip="Arraste para mover">
+
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="14"
+                              ShadowDepth="2"
+                              Opacity="0.5"/>
+        </Border.Effect>
+
+        <StackPanel Orientation="Horizontal">
+
+            <!-- Indicador de gravação -->
+            <Ellipse x:Name="RecordingDot"
+                     Width="11"
+                     Height="11"
+                     Fill="#FF3B30"
+                     VerticalAlignment="Center"
+                     Margin="2,0,9,0">
+
+                <Ellipse.Triggers>
+                    <EventTrigger RoutedEvent="Loaded">
+                        <BeginStoryboard>
+                            <Storyboard RepeatBehavior="Forever"
+                                        AutoReverse="True">
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                 From="1"
+                                                 To="0.25"
+                                                 Duration="0:0:0.8"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </EventTrigger>
+                </Ellipse.Triggers>
+
+            </Ellipse>
+
+            <StackPanel VerticalAlignment="Center"
+                        Margin="0,0,10,0">
+
+                <TextBlock x:Name="StatusText"
+                           Text="Gravando passos"
+                           Foreground="#E6E8EC"
+                           FontSize="13"
+                           FontWeight="SemiBold"/>
+
+                <TextBlock x:Name="CountText"
+                           Text="0 passos • 00:00"
+                           Foreground="#8B93A1"
+                           FontSize="11"/>
+
+            </StackPanel>
+
+            <Button x:Name="ScopeButton"
+                    Content="Janela"
+                    ToolTip="O que entra em cada print: só a janela clicada ou a tela inteira"
+                    Style="{StaticResource BarButton}"
+                    Click="Scope_Click"/>
+
+            <Button x:Name="PauseButton"
+                    Content="Pausar"
+                    ToolTip="Pausar a gravação (cliques não são registrados)"
+                    Style="{StaticResource BarButton}"
+                    Click="Pause_Click"/>
+
+            <Button Content="✓  Concluir"
+                    ToolTip="Parar e revisar o procedimento antes de gerar o PDF"
+                    Style="{StaticResource BarButton}"
+                    Background="#5B5FEF"
+                    Foreground="White"
+                    FontWeight="SemiBold"
+                    Click="Finish_Click"/>
+
+            <Button Content="✕"
+                    ToolTip="Cancelar e descartar a gravação"
+                    AutomationProperties.Name="Cancelar gravação"
+                    Style="{StaticResource BarButton}"
+                    Background="Transparent"
+                    Padding="8,6"
+                    Click="Cancel_Click"/>
+
+        </StackPanel>
+
+    </Border>
+
+</Window>

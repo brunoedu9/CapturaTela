@@ -360,6 +360,13 @@ namespace CapturaTela
             Closing +=
                 EditorWindow_Closing;
 
+            Loaded +=
+                (_, _) =>
+                {
+                    if (EmbeddedMode)
+                        NewCaptureButton.Visibility = Visibility.Collapsed;
+                };
+
             // Janela arrastada para um monitor com outra escala
             DpiChanged +=
                 (_, _) => SetZoom(_zoom);
@@ -458,6 +465,14 @@ namespace CapturaTela
 
 
         /// <summary>Fecha sem perguntar (usado pelo app numa nova captura).</summary>
+        /// <summary>
+        /// Aberto por outra tela (ex.: revisão do gravador de passos):
+        /// não pergunta ao fechar, não mexe na área de transferência
+        /// e esconde "Novo print". A imagem editada fica em FinalImage.
+        /// </summary>
+        public bool EmbeddedMode { get; init; }
+
+
         public void CloseWithoutPrompt()
         {
             _closeWithoutPrompt = true;
@@ -502,7 +517,7 @@ namespace CapturaTela
             object? sender,
             System.ComponentModel.CancelEventArgs e)
         {
-            if (!_closeWithoutPrompt && !ConfirmDiscardChanges())
+            if (!_closeWithoutPrompt && !EmbeddedMode && !ConfirmDiscardChanges())
             {
                 e.Cancel = true;
                 return;
@@ -523,7 +538,7 @@ namespace CapturaTela
                      * editada — assim um Ctrl + V não cola os dados
                      * que foram escondidos no editor.
                      */
-                    if (ClipboardHelper.StillHoldsOurContent())
+                    if (!EmbeddedMode && ClipboardHelper.StillHoldsOurContent())
                         ClipboardHelper.SetImage(FinalImage, excludeFromHistory: false);
                 }
                 else

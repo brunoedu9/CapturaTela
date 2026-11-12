@@ -24,6 +24,8 @@ namespace CapturaTela.Services
 
         public event Action? RepeatCaptureRequested;
 
+        public event Action? StepsRequested;
+
         public event Action? OpenRequested;
 
         public event Action? ExitRequested;
@@ -90,6 +92,17 @@ namespace CapturaTela.Services
                 (_, _) =>
                 {
                     RepeatCaptureRequested?.Invoke();
+                };
+
+            Forms.ToolStripMenuItem stepsItem =
+                new Forms.ToolStripMenuItem(
+                    "Gravar passos"
+                );
+
+            stepsItem.Click +=
+                (_, _) =>
+                {
+                    StepsRequested?.Invoke();
                 };
 
 
@@ -170,6 +183,10 @@ namespace CapturaTela.Services
 
             _contextMenu.Items.Add(
                 repeatItem
+            );
+
+            _contextMenu.Items.Add(
+                stepsItem
             );
 
             _contextMenu.Items.Add(
