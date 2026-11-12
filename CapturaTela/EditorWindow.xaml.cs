@@ -317,7 +317,11 @@ namespace CapturaTela
                 };
 
             Closed +=
-                (_, _) => _toastTimer.Stop();
+                (_, _) =>
+                {
+                    _toastTimer.Stop();
+                    ReleaseMemory();
+                };
 
 
             PreviewKeyDown +=
@@ -462,6 +466,27 @@ namespace CapturaTela
 
         private bool HasChanges() =>
             AnnotationCanvas.Children.Count > 0 || IsCropped();
+
+
+        /// <summary>
+        /// Solta imagens, pixels de amostragem e marcações ao fechar.
+        /// FinalImage continua disponível (histórico e salvamento automático).
+        /// </summary>
+        private void ReleaseMemory()
+        {
+            _samplingPixels = Array.Empty<byte>();
+
+            CaptureImage.Source = null;
+            MagnifierImage.Source = null;
+
+            AnnotationCanvas.Children.Clear();
+
+            _undoStack.Clear();
+            _redoStack.Clear();
+
+            _selected = null;
+            _activeElement = null;
+        }
 
 
         /// <summary>Fecha sem perguntar (usado pelo app numa nova captura).</summary>

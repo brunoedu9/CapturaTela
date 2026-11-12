@@ -80,7 +80,7 @@ namespace CapturaTela
 
         private readonly string _baseInstruction;
 
-        private readonly byte[] _pixels;
+        private byte[] _pixels;
 
         private readonly int _stride;
 
@@ -161,6 +161,24 @@ namespace CapturaTela
 
             InstructionText.Text =
                 _baseInstruction;
+
+            Closed += (_, _) => ReleaseMemory();
+        }
+
+
+        /// <summary>
+        /// Solta a imagem da tela e a cópia dos pixels da lupa (dezenas
+        /// de MB com vários monitores) assim que a seleção fecha.
+        /// </summary>
+        private void ReleaseMemory()
+        {
+            _pixels = Array.Empty<byte>();
+
+            DesktopImage.Source = null;
+            MagnifierImage.Source = null;
+
+            _targets.Clear();
+            _hovered = null;
         }
 
 
@@ -1023,6 +1041,9 @@ namespace CapturaTela
         private void UpdateMagnifier(
             Point point)
         {
+            if (_pixels.Length == 0)
+                return;
+
             if (!_showMagnifier)
             {
                 Magnifier.Visibility = Visibility.Collapsed;

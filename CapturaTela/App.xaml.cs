@@ -668,8 +668,25 @@ namespace CapturaTela
                     break;
             }
 
+            // "Última verificação: hoje às 14:32"
+            if (
+                status.State is not (UpdateState.Checking or UpdateState.Downloading) &&
+                UpdateService.LastChecked is DateTime checkedAt
+            )
+            {
+                text += $"  •  última verificação: {FriendlyTime(checkedAt)}";
+            }
+
             _mainWindow.UpdateStatusText.Text =
                 text;
+
+            // Versão nova: o botão leva às novidades daquela versão
+            _latestReleaseUrl = status.ReleaseUrl;
+
+            _mainWindow.OpenReleasesButton.Content =
+                status.State is UpdateState.Ready or UpdateState.AvailableManual && status.ReleaseUrl != null
+                    ? "O que há de novo"
+                    : "Ver versões";
 
             _mainWindow.UpdateStatusText.Foreground =
                 CreateBrush(color);
@@ -702,7 +719,7 @@ namespace CapturaTela
                 {
                     ShowTrayNotification(
                         $"Atualização {status.Version} pronta",
-                        "Clique aqui para reiniciar e atualizar. Ela também será instalada ao sair do CapturaTela.",
+                        "Clique aqui para reiniciar e atualizar (ou instale ao sair). As novidades estão em Configurações → Atualizações.",
                         () => InstallUpdateAndRestart()
                     );
                 }
@@ -756,14 +773,30 @@ namespace CapturaTela
         }
 
 
-        private static void OpenReleasesPage()
+        private string? _latestReleaseUrl;
+
+
+        private static string FriendlyTime(DateTime time)
+        {
+            if (time.Date == DateTime.Today)
+                return $"hoje às {time:HH:mm}";
+
+            if (time.Date == DateTime.Today.AddDays(-1))
+                return $"ontem às {time:HH:mm}";
+
+            return $"{time:dd/MM} às {time:HH:mm}";
+        }
+
+
+        private void OpenReleasesPage()
         {
             try
             {
                 Process.Start(
                     new ProcessStartInfo
                     {
-                        FileName = UpdateService.ReleasesPage,
+                        // Notas da versão nova, quando houver; senão a lista de versões
+                        FileName = _latestReleaseUrl ?? UpdateService.ReleasesPage,
                         UseShellExecute = true
                     });
             }

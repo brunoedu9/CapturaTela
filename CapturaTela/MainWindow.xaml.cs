@@ -408,10 +408,13 @@ namespace CapturaTela
         private async Task CaptureOnceAsync(
             CaptureMode mode)
         {
+            bool wasVisible = IsVisible;
+
             Hide();
 
-            // Dá tempo do Windows redesenhar sem esta janela
-            await Task.Delay(250);
+            // Dá tempo do Windows redesenhar sem esta janela. Se ela já
+            // estava escondida (atalho, bandeja), basta fechar o menu.
+            await Task.Delay(wasVisible ? 250 : 60);
 
             // Janelas visíveis antes de capturar (para o destaque)
             List<CaptureTarget> targets =

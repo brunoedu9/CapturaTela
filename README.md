@@ -12,7 +12,7 @@ e extraia o texto da imagem — tudo no seu computador, sem internet.
 ![Windows](https://img.shields.io/badge/Windows-10%202004%2B%20%7C%2011-0078D4?logo=windows&logoColor=white)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
 ![WPF](https://img.shields.io/badge/UI-WPF-5C2D91)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.0-2563EB)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.1-2563EB)
 
 [![Baixar o instalador](https://img.shields.io/badge/%E2%AC%87%20Baixar%20o%20instalador-capturatela--releases-16A34A?style=for-the-badge)](https://github.com/brunoedu9/capturatela-releases/releases/latest)
 

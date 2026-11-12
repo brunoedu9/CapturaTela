@@ -1,4 +1,4 @@
-using Microsoft.Win32;
+﻿using Microsoft.Win32;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -11,6 +11,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using System.Text;
 
 namespace CapturaTela.Services
 {
@@ -48,7 +49,8 @@ namespace CapturaTela.Services
         string? Version = null,
         int Percent = 0,
         string? Message = null,
-        bool Manual = false);
+        bool Manual = false,
+        string? ReleaseUrl = null);
 
 
     public enum UpdateAttemptResult
@@ -107,6 +109,14 @@ namespace CapturaTela.Services
 
         private string? _installerPath;
 
+        private string? _releaseUrl;
+
+        private readonly Dispatcher _dispatcher =
+            Dispatcher.CurrentDispatcher;
+
+        // Nova tentativa (sem internet, limite do GitHub, ao acordar)
+        private readonly DispatcherTimer _retryTimer;
+
         private bool _manual;
 
 
@@ -164,6 +174,16 @@ namespace CapturaTela.Services
 
             _intervalTimer.Tick +=
                 async (_, _) => await CheckAsync(false);
+
+            _retryTimer =
+                new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
+
+            _retryTimer.Tick +=
+                async (_, _) =>
+                {
+                    _retryTimer.Stop();
+                    await CheckAsync(false);
+                };
         }
 
 
@@ -176,8 +196,79 @@ namespace CapturaTela.Services
             Log("info", $"iniciado | versão {CurrentVersionText} | instalado: {IsInstalled}" +
                 (TestUrl.Length > 0 ? $" | servidor de teste: {TestUrl}" : ""));
 
+            CleanupInstalledDownloads();
+
+            // Depois de suspender/hibernar: verifica de novo
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
+
             _firstTimer.Start();
             _intervalTimer.Start();
+        }
+
+
+        /// <summary>Data e hora da última verificação que deu certo.</summary>
+        public static DateTime? LastChecked =>
+            SettingsService.Current.LastUpdateCheck;
+
+
+        private void OnPowerModeChanged(
+            object sender,
+            PowerModeChangedEventArgs e)
+        {
+            if (e.Mode != PowerModes.Resume)
+                return;
+
+            // Espera a rede voltar
+            _dispatcher.BeginInvoke(new Action(() => ScheduleRetry(TimeSpan.FromSeconds(30), "computador acordou")));
+        }
+
+
+        private void ScheduleRetry(
+            TimeSpan delay,
+            string reason)
+        {
+            _retryTimer.Stop();
+            _retryTimer.Interval = delay;
+            _retryTimer.Start();
+
+            Log("info", $"nova verificação em {delay.TotalMinutes:0.#} min ({reason})");
+        }
+
+
+        /// <summary>
+        /// Apaga instaladores que já foram instalados (o arquivo ficava
+        /// ocupando ~60 MB até sair outra versão) e downloads incompletos.
+        /// </summary>
+        private static void CleanupInstalledDownloads()
+        {
+            try
+            {
+                if (!Directory.Exists(DownloadFolder))
+                    return;
+
+                foreach (string file in Directory.GetFiles(DownloadFolder))
+                {
+                    string name = Path.GetFileNameWithoutExtension(file);
+
+                    bool partial =
+                        file.EndsWith(".part", StringComparison.OrdinalIgnoreCase);
+
+                    bool alreadyInstalled =
+                        name.StartsWith(InstallerPrefix, StringComparison.OrdinalIgnoreCase) &&
+                        TryParseVersion(name[InstallerPrefix.Length..], out Version fileVersion) &&
+                        !IsNewer(fileVersion, CurrentVersion);
+
+                    if (partial || alreadyInstalled)
+                    {
+                        TryDelete(file);
+                        Log("info", $"removido: {Path.GetFileName(file)}");
+                    }
+                }
+            }
+            catch
+            {
+                // limpeza nunca atrapalha
+            }
         }
 
 
@@ -214,6 +305,28 @@ namespace CapturaTela.Services
 
                 using HttpResponseMessage response =
                     await _http.GetAsync(url);
+
+                // O GitHub limita consultas sem login (60 por hora)
+                if (
+                    response.StatusCode is HttpStatusCode.TooManyRequests ||
+                    response.StatusCode == HttpStatusCode.Forbidden &&
+                    response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining) &&
+                    remaining.FirstOrDefault() == "0"
+                )
+                {
+                    Log("aviso", "limite de consultas do GitHub atingido");
+
+                    ScheduleRetry(TimeSpan.FromHours(1), "limite do GitHub");
+
+                    Publish(new UpdateStatus(
+                        UpdateState.Error,
+                        Message: "o GitHub pediu para aguardar; nova tentativa em 1 hora"));
+
+                    return;
+                }
+
+                // Respondeu: conta como verificação feita
+                RememberCheck();
 
                 // Repositório sem releases (ou ainda não criado)
                 if (response.StatusCode == HttpStatusCode.NotFound)
@@ -257,11 +370,14 @@ namespace CapturaTela.Services
 
                 // Fora do instalador (ou release sem instalador):
                 // só avisa e oferece a página de download
+                _releaseUrl = release.PageUrl;
+
                 if (!IsInstalled || release.InstallerUrl == null)
                 {
                     Publish(new UpdateStatus(
                         UpdateState.AvailableManual,
-                        newVersion));
+                        newVersion,
+                        ReleaseUrl: _releaseUrl));
 
                     return;
                 }
@@ -272,10 +388,22 @@ namespace CapturaTela.Services
             {
                 Log("erro", ex.Message);
 
+                // Sem internet (ou GitHub fora): tenta de novo em 30 min,
+                // em vez de esperar o ciclo de 6 horas
+                if (ex is HttpRequestException or TaskCanceledException)
+                    ScheduleRetry(TimeSpan.FromMinutes(30), "sem conexão");
+
                 Publish(new UpdateStatus(
                     UpdateState.Error,
                     Message: ShortMessage(ex)));
             }
+        }
+
+
+        private static void RememberCheck()
+        {
+            SettingsService.Current.LastUpdateCheck = DateTime.Now;
+            SettingsService.Save();
         }
 
 
@@ -389,7 +517,7 @@ namespace CapturaTela.Services
 
             Log("info", $"versão {version} pronta para instalar");
 
-            Publish(new UpdateStatus(UpdateState.Ready, version));
+            Publish(new UpdateStatus(UpdateState.Ready, version, ReleaseUrl: _releaseUrl));
         }
 
 
@@ -556,7 +684,11 @@ namespace CapturaTela.Services
             string? InstallerName,
             string? InstallerUrl,
             long InstallerSize,
-            string? Sha256);
+            string? Sha256)
+        {
+            /// <summary>Página da versão no GitHub (notas, "o que há de novo").</summary>
+            public string? PageUrl { get; init; }
+        }
 
 
         private static ReleaseInfo? ParseRelease(
@@ -575,6 +707,11 @@ namespace CapturaTela.Services
             {
                 return null;
             }
+
+            string? pageUrl =
+                root.TryGetProperty("html_url", out JsonElement html) && html.ValueKind == JsonValueKind.String
+                    ? html.GetString()
+                    : null;
 
             if (
                 root.TryGetProperty("draft", out JsonElement draft) && draft.GetBoolean() ||
@@ -617,11 +754,14 @@ namespace CapturaTela.Services
                         Path.GetFileName(name),
                         asset.GetProperty("browser_download_url").GetString(),
                         asset.TryGetProperty("size", out JsonElement size) ? size.GetInt64() : 0,
-                        sha256);
+                        sha256)
+                    {
+                        PageUrl = pageUrl
+                    };
                 }
             }
 
-            return new ReleaseInfo(version, null, null, 0, null);
+            return new ReleaseInfo(version, null, null, 0, null) { PageUrl = pageUrl };
         }
 
 
@@ -748,9 +888,24 @@ namespace CapturaTela.Services
                     File.Move(LogFile, LogFile + ".1", true);
                 }
 
+                // Arquivo antigo sem a marcação UTF-8: regrava com ela
+                if (File.Exists(LogFile))
+                {
+                    byte[] head = new byte[3];
+                    int read;
+
+                    using (FileStream probe = File.OpenRead(LogFile))
+                        read = probe.Read(head, 0, 3);
+
+                    if (!(read == 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF))
+                        File.WriteAllText(LogFile, File.ReadAllText(LogFile, Encoding.UTF8), new UTF8Encoding(true));
+                }
+
+                // Encoding.UTF8 grava a marcação (BOM) ao criar o arquivo
                 File.AppendAllText(
                     LogFile,
-                    $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{level}] {message}{Environment.NewLine}");
+                    $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{level}] {message}{Environment.NewLine}",
+                    Encoding.UTF8);
             }
             catch
             {
@@ -761,8 +916,11 @@ namespace CapturaTela.Services
 
         public void Dispose()
         {
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+
             _firstTimer.Stop();
             _intervalTimer.Stop();
+            _retryTimer.Stop();
             _http.Dispose();
         }
     }

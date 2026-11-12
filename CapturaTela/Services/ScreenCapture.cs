@@ -89,13 +89,30 @@ namespace CapturaTela.Services
                 if (!BitBlt(memoryDc, 0, 0, width, height, screenDc, x, y, SrcCopy | CaptureBlt))
                     throw new InvalidOperationException("O Windows não conseguiu capturar a tela.");
 
+                // Lê os pixels direto (bem mais rápido que a conversão
+                // padrão do WPF em telas grandes)
+                SelectObject(memoryDc, oldBitmap);
+                oldBitmap = IntPtr.Zero;
+
+                BITMAPINFOHEADER header =
+                    new BITMAPINFOHEADER
+                    {
+                        biSize = Marshal.SizeOf<BITMAPINFOHEADER>(),
+                        biWidth = width,
+                        biHeight = -height,   // de cima para baixo
+                        biPlanes = 1,
+                        biBitCount = 32,
+                        biCompression = 0     // BI_RGB
+                    };
+
+                int stride = width * 4;
+                byte[] pixels = new byte[stride * height];
+
+                if (GetDIBits(memoryDc, bitmap, 0, (uint)height, pixels, ref header, 0) == 0)
+                    throw new InvalidOperationException("O Windows não conseguiu ler a imagem da tela.");
+
                 BitmapSource image =
-                    Imaging.CreateBitmapSourceFromHBitmap(
-                        bitmap,
-                        IntPtr.Zero,
-                        Int32Rect.Empty,
-                        BitmapSizeOptions.FromEmptyOptions()
-                    );
+                    BitmapSource.Create(width, height, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, pixels, stride);
 
                 image.Freeze();
 
@@ -148,6 +165,25 @@ namespace CapturaTela.Services
             return cropped;
         }
 
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BITMAPINFOHEADER
+        {
+            public int biSize;
+            public int biWidth;
+            public int biHeight;
+            public short biPlanes;
+            public short biBitCount;
+            public int biCompression;
+            public int biSizeImage;
+            public int biXPelsPerMeter;
+            public int biYPelsPerMeter;
+            public int biClrUsed;
+            public int biClrImportant;
+        }
+
+        [DllImport("gdi32.dll")]
+        private static extern int GetDIBits(IntPtr hdc, IntPtr bitmap, uint start, uint lines, byte[] bits, ref BITMAPINFOHEADER info, uint usage);
 
         [DllImport("user32.dll")]
         private static extern int GetSystemMetrics(int index);

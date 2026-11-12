@@ -60,6 +60,9 @@ namespace CapturaTela.Services
 
         // Gravador de passos: print da tela inteira (false = só a janela clicada)
         public bool StepsWholeScreen { get; set; }
+
+        // Última verificação de atualização que deu certo
+        public DateTime? LastUpdateCheck { get; set; }
     }
 
 

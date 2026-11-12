@@ -20,7 +20,7 @@
 		<ApplicationIcon>Assets\logo.ico</ApplicationIcon>
 
 		<!-- Versão do app: usada no .exe e no instalador (build-installer.ps1) -->
-		<Version>1.4.0</Version>
+		<Version>1.4.1</Version>
 		<Product>CapturaTela</Product>
 		<AssemblyTitle>CapturaTela</AssemblyTitle>
 
