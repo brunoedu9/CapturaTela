@@ -97,7 +97,10 @@ namespace CapturaTela.Services
             Forms.ToolStripMenuItem stepsItem =
                 new Forms.ToolStripMenuItem(
                     "Gravar passos"
-                );
+                )
+                {
+                    ShortcutKeyDisplayString = "Ctrl+Shift+F8"
+                };
 
             stepsItem.Click +=
                 (_, _) =>

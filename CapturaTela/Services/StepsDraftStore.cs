@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -29,7 +29,7 @@ namespace CapturaTela.Services
             Path.Combine(Folder, "rascunho.json");
 
         // Imagem já gravada de cada passo (para só regravar o que mudou)
-        private static readonly Dictionary<Guid, BitmapSource> Written = new();
+        private static readonly Dictionary<Guid, int> Written = new();
 
         private static DispatcherTimer? _timer;
         private static Func<(string Title, string Intro, IList<RecordedStep> Steps)>? _pending;
@@ -80,14 +80,18 @@ namespace CapturaTela.Services
 
                 foreach (RecordedStep step in steps)
                 {
-                    if (step.OriginalImage is not BitmapSource image)
+                    if (!step.HasImage)
                         continue;
 
-                    if (Written.TryGetValue(step.Id, out BitmapSource? previous) && ReferenceEquals(previous, image))
+                    if (Written.TryGetValue(step.Id, out int version) && version == step.ImageVersion)
                         continue;
 
-                    ImageStore.Save(image, Path.Combine(Folder, $"{step.Id}.png"));
-                    Written[step.Id] = image;
+                    // O print já está compactado em PNG: grava direto
+                    if (step.PngData is not byte[] png)
+                        continue;
+
+                    File.WriteAllBytes(Path.Combine(Folder, $"{step.Id}.png"), png);
+                    Written[step.Id] = step.ImageVersion;
                 }
 
                 Draft draft =
@@ -164,19 +168,17 @@ namespace CapturaTela.Services
                     if (!File.Exists(file))
                         continue;
 
-                    BitmapSource image = ImageStore.Load(file);
-                    Written[d.Id] = image;
-
                     System.Windows.Point? click =
                         d.ClickX is double x && d.ClickY is double y ? new System.Windows.Point(x, y) : null;
 
-                    steps.Add(new RecordedStep(image, d.Description, click)
-                    {
-                        Id = d.Id,
-                        Note = d.Note,
-                        Time = d.Time,
-                        Zoomed = d.Zoomed
-                    });
+                    RecordedStep step =
+                        RecordedStep.FromPng(File.ReadAllBytes(file), d.Description, click, d.Id, d.Time);
+
+                    step.Note = d.Note;
+                    step.Zoomed = d.Zoomed;
+
+                    Written[d.Id] = step.ImageVersion;
+                    steps.Add(step);
                 }
 
                 return (draft.Title, draft.Intro, steps);

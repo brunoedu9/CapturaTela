@@ -363,7 +363,7 @@ namespace CapturaTela
                 return;
 
             List<RecordedStep> withImages =
-                _steps.Where(s => s.OriginalImage != null).ToList();
+                _steps.Where(s => s.HasImage).ToList();
 
             if (withImages.Count == 0)
                 return;

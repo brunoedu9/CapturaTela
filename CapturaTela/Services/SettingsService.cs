@@ -61,6 +61,15 @@ namespace CapturaTela.Services
         // Gravador de passos: print da tela inteira (false = só a janela clicada)
         public bool StepsWholeScreen { get; set; }
 
+        // Gravador: registrar o valor digitado nos campos (nunca senhas)
+        public bool StepsRecordText { get; set; }
+
+        // Gravador: registrar a rolagem da página como passo
+        public bool StepsRecordScroll { get; set; }
+
+        // Dica da primeira gravação já mostrada
+        public bool StepsHintShown { get; set; }
+
         // Última verificação de atualização que deu certo
         public DateTime? LastUpdateCheck { get; set; }
     }

@@ -1135,7 +1135,7 @@
                                                        Foreground="White"/>
                                         </Border>
                                     </StackPanel>
-                                    <TextBlock Text="Faça a tarefa normalmente: cada clique vira um passo com print e descrição. Revise e gere um PDF."
+                                    <TextBlock Text="Faça a tarefa normalmente: cada clique vira um passo com print e descrição. Revise e gere um PDF. Atalho: Ctrl + Shift + F8."
                                                FontSize="12"
                                                Foreground="{DynamicResource Theme.TextMuted}"
                                                Margin="0,5,0,0"
@@ -1772,6 +1772,12 @@
                                                Foreground="{DynamicResource Theme.TextStrong}">
                                         <Run Text="Ctrl + Shift + X" FontWeight="SemiBold"/>
                                         <Run Text="  captura só o texto (vai direto para a área de transferência)"/>
+                                    </TextBlock>
+                                    <TextBlock FontSize="12"
+                                               Margin="0,4,0,0"
+                                               Foreground="{DynamicResource Theme.TextStrong}">
+                                        <Run Text="Ctrl + Shift + F8" FontWeight="SemiBold"/>
+                                        <Run Text="  começa a gravar passos (F9 pausa, F10 conclui)"/>
                                     </TextBlock>
                                     <TextBlock FontSize="11"
                                                Foreground="{DynamicResource Theme.TextMuted}"

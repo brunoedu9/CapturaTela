@@ -12,7 +12,7 @@ e extraia o texto da imagem — tudo no seu computador, sem internet.
 ![Windows](https://img.shields.io/badge/Windows-10%202004%2B%20%7C%2011-0078D4?logo=windows&logoColor=white)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
 ![WPF](https://img.shields.io/badge/UI-WPF-5C2D91)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.1-2563EB)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.5.0-2563EB)
 
 [![Baixar o instalador](https://img.shields.io/badge/%E2%AC%87%20Baixar%20o%20instalador-capturatela--releases-16A34A?style=for-the-badge)](https://github.com/brunoedu9/capturatela-releases/releases/latest)
 
@@ -94,18 +94,26 @@ Cor, espessura, nível do mosaico, tamanho do texto e a última pasta usada fica
 
 Substituto moderno do *Gravador de Passos* do Windows (`psr.exe`, descontinuado pela Microsoft):
 
-1. Clique em **Gravar passos** (janela principal ou ícone perto do relógio) e faça a tarefa normalmente.
+1. Clique em **Gravar passos** (janela principal, ícone perto do relógio ou `Ctrl + Shift + F8`),
+   espere a contagem de 3 segundos e faça a tarefa normalmente.
 2. **Cada clique vira um passo**, com o print da janela e o local do clique destacado, e uma
    descrição automática — ex.: *Clique no botão “Salvar” na janela “Bloco de Notas”*.
-   Atalhos e teclas como Enter também viram passos.
+   Menus viram caminho (*Clique em “Arquivo › Salvar como…”*), **arrastar** vira um passo com seta
+   (*Arraste “Cartão A” até “Concluído”*) e atalhos e teclas como Enter também viram passos.
 3. Em **Concluir**, abre a **revisão do procedimento**: título, introdução, texto e observação de cada passo,
    reordenar, excluir, editar as imagens no editor e **mascarar dados em todos os passos**.
 4. **Gerar PDF**: documento A4 com passos numerados, prints e numeração de páginas.
 
-- **O texto digitado nunca é gravado** — o passo diz só “Digite o texto” (ou “Digite a senha”).
-- A barra de gravação **não aparece nos prints** e confirma cada passo (“Passo 5 registrado”). Nela:
-  **↶** desfaz o último passo, **Comentário** escreve uma observação na hora, **Janela / Tela inteira**,
+- **O texto digitado não é gravado por padrão** — o passo diz só “Digite o texto no campo …”. Se quiser,
+  ligue **Registrar o que eu digitar** (⚙) e o passo dirá *Preencha o campo “Nome” com “Maria”*.
+  **Campos de senha nunca são lidos** (“Digite a senha”).
+- **Sem ruído:** cliques repetidos no mesmo lugar, cliques em área vazia da área de trabalho e cliques só para
+  trazer uma janela para frente são descartados. A **rolagem da página** pode virar passo (opcional, em ⚙).
+- A barra de gravação **não aparece nos prints**, confirma cada passo (“Passo 5 registrado”) e **recolhe para
+  uma pílula discreta** quando o mouse sai (passe o mouse para ver os botões). Nela: **↶** desfaz o último passo,
+  **Comentário** escreve uma observação na hora, **⚙** opções (texto digitado, rolagem, tela inteira),
   **Pausar** (`Ctrl + Shift + F9`), **Concluir** (`Ctrl + Shift + F10`) e **Cancelar**.
+- Gravações longas ficam leves: os prints são guardados compactados e a revisão usa miniaturas.
 - Por padrão, cada print mostra só a janela clicada (menus incluem a janela principal), para ficar legível no PDF.
 - **Revisão em duas colunas:** lista com miniaturas (arraste para reordenar) e o passo selecionado em destaque;
   **+ Seção** insere títulos sem print; **Zoom no clique** recorta cada print em volta do clique.
@@ -175,6 +183,7 @@ Também dá para verificar em *Configurações → Atualizações*.
 | Editor | `I` | Conta-gotas |
 | Imagem fixada | Duplo clique / `Esc` | Fechar |
 | Texto extraído | `Ctrl + Enter` | Copiar tudo e fechar |
+| Gravação de passos | `Ctrl + Shift + F8` | Começar a gravar passos (de qualquer lugar) |
 | Gravação de passos | `Ctrl + Shift + F9` / `Ctrl + Shift + F10` | Pausar ou continuar / concluir e revisar |
 | Revisão de passos | Arrastar, `Alt + ↑/↓`, `Delete` | Reordenar / excluir passos |
 
@@ -357,6 +366,7 @@ flowchart LR
 
 - [x] Gravador de passos com revisão e PDF
 - [x] Gravador: atalhos, desfazer/comentar na gravação, revisão em duas colunas, seções, zoom no clique e rascunho
+- [x] Gravador: caminho do menu, arrastar, rolagem, texto digitado opcional, filtro de ruído, contagem, barra recolhível e atalho para iniciar
 - [x] Seleção ajustável, lupa, captura de janela e ações direto na seleção
 - [x] Capturar texto com janela de resultado, repetir última área, fixar na tela
 - [x] Salvamento automático, histórico e preferências lembradas

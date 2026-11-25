@@ -420,7 +420,7 @@
                                         CornerRadius="4"
                                         Background="#0B0D11"
                                         Visibility="{Binding IsSection, Converter={StaticResource InverseBoolToVisibility}}">
-                                    <Image Source="{Binding Image}"
+                                    <Image Source="{Binding Thumbnail}"
                                            Stretch="Uniform"
                                            RenderOptions.BitmapScalingMode="HighQuality"/>
                                 </Border>

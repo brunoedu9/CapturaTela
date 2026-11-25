@@ -51,8 +51,13 @@ namespace CapturaTela
 
         private const int HotkeyText = 0x4355;
 
+        private const int HotkeySteps = 0x4356;
+
         // Atalho de texto indisponível (em uso por outro programa)
         private bool _textHotkeyFailed;
+
+        // Atalho do gravador de passos indisponível
+        private bool _stepsHotkeyFailed;
 
 
         private enum HotkeyStatus
@@ -829,6 +834,12 @@ namespace CapturaTela
                 System.Windows.Input.Key.X,
                 () => ExecuteCapture(CapturaTela.MainWindow.CaptureMode.Text));
 
+            _globalHotkeyService.Define(
+                HotkeySteps,
+                System.Windows.Input.Key.F8,
+                () => _mainWindow?.Dispatcher.BeginInvoke(
+                    new Action(() => _mainWindow?.StartStepRecording())));
+
             bool registered =
                 RegisterHotkeys();
 
@@ -861,6 +872,9 @@ namespace CapturaTela
 
             _textHotkeyFailed =
                 !_globalHotkeyService.IsRegistered(HotkeyText);
+
+            _stepsHotkeyFailed =
+                !_globalHotkeyService.IsRegistered(HotkeySteps);
 
             return _globalHotkeyService.IsRegistered(HotkeyArea);
         }
@@ -992,9 +1006,14 @@ namespace CapturaTela
                     _mainWindow
                         .HotkeyStatusText
                         .Text =
-                        _textHotkeyFailed
-                            ? "Ctrl + Shift + S registrado • Ctrl + Shift + X (texto) está em uso por outro programa"
-                            : "Atalhos registrados • Ctrl + Shift + S (área) e Ctrl + Shift + X (texto)";
+                        _textHotkeyFailed || _stepsHotkeyFailed
+                            ? "Ctrl + Shift + S registrado • " +
+                              (_textHotkeyFailed && _stepsHotkeyFailed
+                                  ? "Ctrl + Shift + X (texto) e Ctrl + Shift + F8 (passos) estão em uso por outro programa"
+                                  : _textHotkeyFailed
+                                      ? "Ctrl + Shift + X (texto) está em uso por outro programa"
+                                      : "Ctrl + Shift + F8 (passos) está em uso por outro programa")
+                            : "Atalhos registrados • Ctrl + Shift + S (área), X (texto) e F8 (gravar passos)";
 
                     _mainWindow
                         .HotkeyStatusText
